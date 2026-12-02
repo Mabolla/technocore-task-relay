@@ -56,13 +56,14 @@ jobs:
             const [rpc,chain,limits]=await Promise.all(checks.map(x=>x.json()));
             if(rpc.result!==genesis || chain.network!=='testnet' || chain.genesisHash!==genesis || limits.network!=='testnet' || limits.stale!==false || limits.faucet?.status!=='open' || limits.faucet.agent?.claimPath!==path || limits.faucet.agent.grantFlop!==1 || limits.claimService?.indexerReady!==true || limits.claimService?.genesisHash!==genesis || !Number.isFinite(Date.parse(limits.asOf)) || Math.abs(Date.now()-Date.parse(limits.asOf))>300000) throw Error();
             stage='claim submission (check outcome before any new claim)';
-            const nonce='1796232024000';
+            const nonce='1796232300000';
             const {appendFileSync}=await import('node:fs');
             const record = text => { console.log(text); if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,text+'\n'); };
             record('Mabolla Testnet first-claim request; address: '+address+'; genesis: '+genesis+'; nonce: '+nonce+'; no inference performed by this job.');
             const signature='0x'+sign(null,Buffer.from(['flop-faucet-agent/v1',genesis,address,nonce].join('|')),key).toString('hex');
             const response=await request(faucet+path,{address,nonce,signature});
             const result=await response.json();
+            record('Retry-After header: '+String(response.headers.get('retry-after')??'absent').replace(/[^0-9A-Za-z ,:-]/g,'').slice(0,80));
             const reason=/^[a-z_]{1,64}$/.test(result.reason??'')?result.reason:'unreported';
             if(!response.ok){record('Faucet HTTP '+response.status+'; reason: '+reason+'; retryAfterSeconds: '+(Number.isFinite(result.retryAfterSeconds)?result.retryAfterSeconds:'unspecified'));throw Error();}
             if(!/^0x[0-9a-f]{64}$/i.test(result.txHash??'')) throw Error();
