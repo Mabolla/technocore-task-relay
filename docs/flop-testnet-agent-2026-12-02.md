@@ -43,3 +43,11 @@ At 17:28:45 UTC, official faucet health reported degraded, ready=false, signer/i
 6. Record verified response, channel/miner, receipt, settlement, final balance and available voucher evidence. Do not claim completion without these.
 
 No Vast start, SSH, miner sponsorship, gateway enrollment or alternate identity was used. Expired Devnet allowance must not be reenrolled. Devnet has no rewards or airdrop weight. The Testnet faucet says eligible independent settled spend earns Agent vouchers from block 448897, with future Mainnet rewards subject to separate terms; some older official pages still state unscored opening. No guaranteed reward is assumed.
+
+## Continuation: verified read-only SDK path
+
+At approximately 17:31:54 UTC, official SDK 0.14.1 connected successfully to `wss://testnet.flop.network` with the exact Testnet genesis pin and a read-only FlopClient. Mabolla account query returned nonce 0, free 0, reserved 0 and frozen 0. The prior HTTP timeout is therefore not a general SDK or RPC availability failure.
+
+The signer-free `listDirectSessionOffers` check for miner `5GsLJ5qzMBHekta1ocYS3gZpdTaXn7sVAJVzoi57aVrViQr7`, model hash `0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce`, precision 2 and max escrow 0.01 FLOP returned zero qualified offers at finalized block 614804 (`0x6fbb2f6894f058c569ef15e8ea670391cc93bd0ec51eaf4c66954b9403daecaf`). This is a sampled candidate, not proof no miner anywhere is available. No miner endpoint was dialed and no extrinsic was sent by this check.
+
+Official faucet health remained degraded/ready=false, funding.ok=false with asOf 17:31:50.322 UTC. No further claim was submitted in this continuation. Funding remains the first blocker.
