@@ -18,6 +18,7 @@ All requests used the existing GitHub secret only inside guarded Actions. No pri
 | [46932972551](https://github.com/Mabolla/technocore-task-relay/actions/runs/46932972551) | 1796232024000 | HTTP 503 faucet_busy; no tx hash |
 | [46933171921](https://github.com/Mabolla/technocore-task-relay/actions/runs/46933171921) | 1796232300000 | HTTP 503 faucet_busy; Retry-After 1 second; no tx hash |
 | [46933390402](https://github.com/Mabolla/technocore-task-relay/actions/runs/46933390402) | 1796232426000 | HTTP 503 faucet_busy at 17:28:02 UTC; Retry-After 1 second; no tx hash |
+| [47269490525](https://github.com/Mabolla/technocore-task-relay/actions/runs/47269490525) | 1796359710443 | HTTP 503 faucet_busy at 04:50 UTC on 4 Dec; Retry-After 16 seconds; no tx hash; finalized balance remained 0 |
 
 Runs did not overlap. Later requests followed explicit unpaid refusals and elapsed backoff, with fresh network/limits checks. No inference or channel submission occurred.
 
@@ -51,3 +52,7 @@ At approximately 17:31:54 UTC, official SDK 0.14.1 connected successfully to `ws
 The signer-free `listDirectSessionOffers` check for miner `5GsLJ5qzMBHekta1ocYS3gZpdTaXn7sVAJVzoi57aVrViQr7`, model hash `0x4f8fcb1427199f8eaeaab751b6df123366a5792d021a695223c2c78e9e2634ce`, precision 2 and max escrow 0.01 FLOP returned zero qualified offers at finalized block 614804 (`0x6fbb2f6894f058c569ef15e8ea670391cc93bd0ec51eaf4c66954b9403daecaf`). This is a sampled candidate, not proof no miner anywhere is available. No miner endpoint was dialed and no extrinsic was sent by this check.
 
 Official faucet health remained degraded/ready=false, funding.ok=false with asOf 17:31:50.322 UTC. No further claim was submitted in this continuation. Funding remains the first blocker.
+
+## 2026-12-04 guarded readiness window
+
+At check 15 of the bounded 24-check campaign, official `/health` reported `status=ok`, `ready=true`, `funding.ok=true`, `stale=false`; `/limits` was fresh, Testnet genesis matched RPC block zero, and the official WSS SDK confirmed the node was not syncing and Mabolla balance/nonce were 0/0. The workflow added a fail-closed health check, used only the established secret-backed Ed25519 identity, and submitted exactly one fresh nonce. Run [47269490525](https://github.com/Mabolla/technocore-task-relay/actions/runs/47269490525) returned an explicit unpaid HTTP 503 `faucet_busy` refusal with `Retry-After: 16`; no transaction hash was returned. A post-refusal finalized SDK read at block `0xf9478280e72477f8ce67aca5b36655f2f3ec48213e4db06fd02df99244d835c0` again showed free balance 0 and nonce 0. No immediate retry was made.
