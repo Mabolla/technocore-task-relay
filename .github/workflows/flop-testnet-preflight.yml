@@ -57,7 +57,7 @@ jobs:
             const now=Date.now(), limitsAt=Date.parse(limits.asOf), healthAt=Date.parse(health.dependencies?.funding?.asOf);
             if(rpc.result!==genesis || chain.network!=='testnet' || chain.genesisHash!==genesis || limits.network!=='testnet' || limits.stale!==false || limits.faucet?.status!=='open' || limits.faucet.agent?.claimPath!==path || limits.faucet.agent.grantFlop!==1 || limits.claimService?.indexerReady!==true || limits.claimService?.genesisHash!==genesis || !Number.isFinite(limitsAt) || Math.abs(now-limitsAt)>300000 || health.status!=='ok' || health.live!==true || health.ready!==true || health.connected!==true || health.dependencies?.funding?.ok!==true || health.dependencies?.funding?.stale!==false || health.dependencies?.faucet?.status==='closed' || health.dependencies?.signing?.held!==false || !Number.isFinite(healthAt) || Math.abs(now-healthAt)>300000) throw Error();
             stage='claim submission (check outcome before any new claim)';
-            const nonce='1796388212800';
+            const nonce='1796662154494';
             const {appendFileSync}=await import('node:fs');
             const record = text => { console.log(text); if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,text+'\n'); };
             record('Mabolla Testnet first-claim request; address: '+address+'; genesis: '+genesis+'; nonce: '+nonce+'; no inference performed by this job.');
