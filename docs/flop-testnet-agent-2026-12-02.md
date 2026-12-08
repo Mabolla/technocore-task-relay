@@ -112,3 +112,11 @@ Fresh official health/limits/chain passed; SDK pinned Testnet genesis, compatibl
 - Run https://github.com/Mabolla/technocore-task-relay/actions/runs/48143665331 (attempt 1), nonce 1796758329493: one signed claim at 2026-12-08T19:35:06Z explicitly returned HTTP 503 faucet_busy, action retry_later, Retry-After 35 seconds, no txHash. Definitively unpaid; no immediate retry.
 - Independent SDK 0.16.0 finalized account check after the response: block 0xbb330747eeae23d317b622256ec46aaf0eaf5d3739a7554f0250414209dd0a3f; exact Agent free 0, reserved 0, nonce 0.
 - No funding, inference, alternate identity, miner activity or paid infrastructure action. Funding remains prerequisite to own-wallet voucher activity. No claim of voucher or reward earned.
+
+
+## 2026-12-08 bounded five-check campaign — check 1/5
+
+- Official /chain and RPC block zero matched Testnet genesis. Fresh /limits was non-stale, Testnet/open/indexer-ready, grant 1 FLOP, exact claim path; /health was ok/ready, fresh funding open and signing not held. Reviewed SDK 0.16.0 pinned integrity and WSS genesis, runtime 1014049, peers 14, not syncing. Finalized preclaim Mabolla free/reserved/nonce 0/0/0.
+- No newer or active Testnet workflow preceded dispatch; prior run 48143665331 was final unpaid HTTP 503 faucet_busy with Retry-After 35 elapsed. Only workflow dispatch nonce changed, commit 2640b2293d8398dbc28c7b49d7b218cd88a7ab4a.
+- Exactly one guarded same-identity signed claim used nonce 1796762605161. Run https://github.com/Mabolla/technocore-task-relay/actions/runs/48157212357 passed 11 tests and finalized SDK preflight; at 2026-12-08T20:45:07Z the faucet explicitly returned HTTP 503 faucet_busy, action retry_later, Retry-After 31, no txHash. No immediate retry.
+- Post-refusal finalized block 0xb93262dc63abae0391f096d086bf535804b3abd0426f4e13a38dba7214a2c933 showed exact account free0, reserved0, nonce0. No inference or voucher; next check must inspect newer runs and live state first.
