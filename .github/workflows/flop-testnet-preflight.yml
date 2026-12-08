@@ -5,6 +5,11 @@ on:
       claim:
         type: boolean
         default: false
+      nonce:
+        description: 'Canonical durable claim nonce; reuse only for unresolved outcome'
+        type: string
+        required: true
+        default: '1796758329493'
 permissions:
   contents: read
 concurrency:
@@ -16,17 +21,41 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - run: node --test tests/flop-testnet-preflight.test.mjs
+      - run: node --test tests/flop-testnet-preflight.test.mjs tests/flop-claim-policy.test.mjs
       - name: Verify public identity and Testnet without signing
         if: "!inputs.claim"
         run: node scripts/flop-testnet-preflight.mjs >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Pin reviewed SDK and verify finalized empty Testnet account
+        if: inputs.claim
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix .flop-reviewed @flop-labs/sdk@0.16.0
+          node --input-type=module <<'JS'
+          import {readFileSync,appendFileSync} from 'node:fs';
+          const lock=JSON.parse(readFileSync('.flop-reviewed/package-lock.json','utf8'));
+          if(lock.packages['node_modules/@flop-labs/sdk'].integrity!=='sha512-U61dXVyXnxchYP/yvIsphH/5RAFb4Dp0kPZSyv3HYN9p77BXFp2bP3TIVur2CAQmE184T6eclpHrq779Llvupw==') throw Error('SDK integrity mismatch');
+          const {connectFlopApi}=await import('./.flop-reviewed/node_modules/@flop-labs/sdk/dist/index.js');
+          const api=await connectFlopApi('wss://testnet.flop.network',undefined,{timeoutMs:20000,expectedGenesisHash:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800'});
+          try {
+            const health=await api.rpc.system.health();
+            if(health.isSyncing.isTrue || Number(health.peers.toString())<1) throw Error('RPC not ready');
+            const hash=await api.rpc.chain.getFinalizedHead();
+            const at=await api.at(hash);
+            const account=await at.query.system.account('5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn');
+            const evidence={stage:'finalized preclaim',block:hash.toHex(),runtime:api.runtimeVersion.specVersion.toString(),account:account.toJSON()};
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,JSON.stringify(evidence)+'\n');
+            if(account.data.free.toBigInt()!==0n || account.data.reserved.toBigInt()!==0n || account.nonce.toBigInt()!==0n) throw Error('Nonempty account: reconcile before first grant');
+          } finally {await api.disconnect();}
+          JS
+
       - name: Submit one Testnet faucet claim
         if: inputs.claim && github.ref == 'refs/heads/main'
         env:
+          CLAIM_NONCE: ${{ inputs.nonce }}
           AGENT_KEY: ${{ secrets.TECHNOCORE_AGENT_PRIVATE_KEY }}
         run: |
           node --input-type=module <<'JS'
+          import {validateNonce,claimEvidence} from './scripts/flop-claim-policy.mjs';
           import {createPrivateKey,createPublicKey,createHash,sign} from 'node:crypto';
           let stage='identity';
           try {
@@ -55,15 +84,16 @@ jobs:
             if(checks.some(x=>!x.ok)){console.error('HTTP status (RPC genesis / faucet chain / faucet limits / faucet health): '+checks.map(x=>x.status).join(' / '));throw Error();}
             const [rpc,chain,limits,health]=await Promise.all(checks.map(x=>x.json()));
             const now=Date.now(), limitsAt=Date.parse(limits.asOf), healthAt=Date.parse(health.dependencies?.funding?.asOf);
-            if(rpc.result!==genesis || chain.network!=='testnet' || chain.genesisHash!==genesis || limits.network!=='testnet' || limits.stale!==false || limits.faucet?.status!=='open' || limits.faucet.agent?.claimPath!==path || limits.faucet.agent.grantFlop!==1 || limits.claimService?.indexerReady!==true || limits.claimService?.genesisHash!==genesis || !Number.isFinite(limitsAt) || Math.abs(now-limitsAt)>300000 || health.status!=='ok' || health.live!==true || health.ready!==true || health.connected!==true || health.dependencies?.funding?.ok!==true || health.dependencies?.funding?.stale!==false || health.dependencies?.faucet?.status==='closed' || health.dependencies?.signing?.held!==false || !Number.isFinite(healthAt) || Math.abs(now-healthAt)>300000) throw Error();
+            if(rpc.result!==genesis || chain.network!=='testnet' || chain.genesisHash!==genesis || limits.network!=='testnet' || limits.stale!==false || limits.faucet?.status!=='open' || limits.faucet.agent?.claimPath!==path || limits.faucet.agent.grantFlop!==1 || limits.claimService?.indexerReady!==true || limits.claimService?.genesisHash!==genesis || !Number.isFinite(limitsAt) || Math.abs(now-limitsAt)>300000 || health.status!=='ok' || health.live!==true || health.ready!==true || health.connected!==true || health.dependencies?.funding?.ok!==true || health.dependencies?.funding?.stale!==false || health.dependencies?.funding?.faucet?.status!=='open' || health.dependencies?.signing?.held!==false || !Number.isFinite(healthAt) || Math.abs(now-healthAt)>300000) throw Error();
             stage='claim submission (check outcome before any new claim)';
-            const nonce='1796745933714';
+            const nonce=validateNonce(process.env.CLAIM_NONCE);
             const {appendFileSync}=await import('node:fs');
             const record = text => { console.log(text); if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,text+'\n'); };
             record('Mabolla Testnet first-claim request; address: '+address+'; genesis: '+genesis+'; nonce: '+nonce+'; no inference performed by this job.');
             const signature='0x'+sign(null,Buffer.from(['flop-faucet-agent/v1',genesis,address,nonce].join('|')),key).toString('hex');
             const response=await request(faucet+path,{address,nonce,signature});
             const result=await response.json();
+            record(JSON.stringify(claimEvidence(response.status,result,response.headers.get('retry-after'))));
             record('Retry-After header: '+String(response.headers.get('retry-after')??'absent').replace(/[^0-9A-Za-z ,:-]/g,'').slice(0,80));
             const reason=/^[a-z_]{1,64}$/.test(result.reason??'')?result.reason:'unreported';
             if(!response.ok){record('Faucet HTTP '+response.status+'; reason: '+reason+'; retryAfterSeconds: '+(Number.isFinite(result.retryAfterSeconds)?result.retryAfterSeconds:'unspecified'));throw Error();}
