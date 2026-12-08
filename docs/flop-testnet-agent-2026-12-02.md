@@ -102,3 +102,13 @@ No newer or active Testnet job existed after the explicit unpaid refusal in run 
 ## 2026-12-08 renewed one-off authorization, 19:10 Istanbul
 
 Fresh official health/limits/chain passed; SDK pinned Testnet genesis, compatible runtime 1014049, non-syncing chain and finalized account 0/0. Repository run listing confirmed no newer or active Testnet run. Previous run 48101731251 attempt 1 definitively stopped before signing on RPC 429. After renewed explicit user authorization and elapsed time, exactly one failed-job rerun reused its never-submitted nonce `1796745933714`, preserving every guard. Attempt 2 passed preflight and signed/submitted once; at 16:10:15 UTC faucet explicitly returned unpaid HTTP 503 `faucet_busy`, Retry-After 24, no transaction. Job 147605394858. No retry followed. Finalized block `0x05f820c03cbc0c28e35e3ff8d8af462f47b9c5e6ccf4b5e11865d2440ddccb75` showed free balance 0 and nonce 0. No inference, miner action or automation was started.
+
+
+## 2026-12-08 reviewed SDK upgrade and single claim
+
+- User authorized implementing the updated Agent roadmap; no recurring campaign restarted.
+- Workflow commit e2c245395162e997ba092caae099d3c723372e42 pins SDK 0.16.0 with npm integrity verification, adds finalized empty-account guard before the secret-backed claim, dispatch nonce input, and sanitized outcome/backoff policy.
+- All 11 deterministic tests passed in Actions; SDK/WSS finalized account and all live claim preflights passed, including exact established DID/SS58 and Testnet genesis.
+- Run https://github.com/Mabolla/technocore-task-relay/actions/runs/48143665331 (attempt 1), nonce 1796758329493: one signed claim at 2026-12-08T19:35:06Z explicitly returned HTTP 503 faucet_busy, action retry_later, Retry-After 35 seconds, no txHash. Definitively unpaid; no immediate retry.
+- Independent SDK 0.16.0 finalized account check after the response: block 0xbb330747eeae23d317b622256ec46aaf0eaf5d3739a7554f0250414209dd0a3f; exact Agent free 0, reserved 0, nonce 0.
+- No funding, inference, alternate identity, miner activity or paid infrastructure action. Funding remains prerequisite to own-wallet voucher activity. No claim of voucher or reward earned.
