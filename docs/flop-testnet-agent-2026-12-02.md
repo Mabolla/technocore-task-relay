@@ -120,3 +120,11 @@ Fresh official health/limits/chain passed; SDK pinned Testnet genesis, compatibl
 - No newer or active Testnet workflow preceded dispatch; prior run 48143665331 was final unpaid HTTP 503 faucet_busy with Retry-After 35 elapsed. Only workflow dispatch nonce changed, commit 2640b2293d8398dbc28c7b49d7b218cd88a7ab4a.
 - Exactly one guarded same-identity signed claim used nonce 1796762605161. Run https://github.com/Mabolla/technocore-task-relay/actions/runs/48157212357 passed 11 tests and finalized SDK preflight; at 2026-12-08T20:45:07Z the faucet explicitly returned HTTP 503 faucet_busy, action retry_later, Retry-After 31, no txHash. No immediate retry.
 - Post-refusal finalized block 0xb93262dc63abae0391f096d086bf535804b3abd0426f4e13a38dba7214a2c933 showed exact account free0, reserved0, nonce0. No inference or voucher; next check must inspect newer runs and live state first.
+
+
+## 2026-12-09 bounded five-check campaign — check 2/5
+
+- Previous run 48157212357 was final unpaid HTTP 503 faucet_busy, Retry-After 31 elapsed, with no txHash; no newer or active Testnet workflow before dispatch.
+- Fresh official /chain, RPC genesis, /limits Testnet/open/indexer-ready/stale=false/current asOf and /health ok/ready/funding open/fresh/signing not held passed. SDK 0.16.0 integrity pinned, live runtime 1014049, peers13, not syncing; finalized Mabolla preclaim free/reserved/nonce 0/0/0 at block 0x795cb4072d57c8aff0417862d8507eb6a77effad6f38a937b072d4c5315b730d.
+- Only nonce input default changed to 1796765698776 (commit d319e6fe0fa0ab0861be0cf57cd1853ab92ead9c). Exactly one guarded claim run https://github.com/Mabolla/technocore-task-relay/actions/runs/48167059346 passed 11 tests and SDK preflight, then at 2026-12-08T21:36:46Z explicitly returned unpaid HTTP503 faucet_busy, action retry_later, Retry-After26, no txHash. No immediate retry.
+- Post-refusal finalized block 0xbc653ac9209a21eb153c33944498c685715904d8a8bc76951ba646094a3b95a9: exact Mabolla free0, reserved0, nonce0. No inference/voucher; next check must inspect new runs and live chain first.
