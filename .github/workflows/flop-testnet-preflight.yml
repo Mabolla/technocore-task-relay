@@ -9,7 +9,7 @@ on:
         description: 'Canonical durable claim nonce; reuse only for unresolved outcome'
         type: string
         required: true
-        default: '1796776612029'
+        default: '1796919977505'
 permissions:
   contents: read
 concurrency:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   preflight:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: node --test tests/flop-testnet-preflight.test.mjs tests/flop-claim-policy.test.mjs
@@ -84,21 +84,59 @@ jobs:
             if(checks.some(x=>!x.ok)){console.error('HTTP status (RPC genesis / faucet chain / faucet limits / faucet health): '+checks.map(x=>x.status).join(' / '));throw Error();}
             const [rpc,chain,limits,health]=await Promise.all(checks.map(x=>x.json()));
             const now=Date.now(), limitsAt=Date.parse(limits.asOf), healthAt=Date.parse(health.dependencies?.funding?.asOf);
-            if(rpc.result!==genesis || chain.network!=='testnet' || chain.genesisHash!==genesis || limits.network!=='testnet' || limits.stale!==false || limits.faucet?.status!=='open' || limits.faucet.agent?.claimPath!==path || limits.faucet.agent.grantFlop!==1 || limits.claimService?.indexerReady!==true || limits.claimService?.genesisHash!==genesis || !Number.isFinite(limitsAt) || Math.abs(now-limitsAt)>300000 || health.status!=='ok' || health.live!==true || health.ready!==true || health.connected!==true || health.dependencies?.funding?.ok!==true || health.dependencies?.funding?.stale!==false || health.dependencies?.funding?.faucet?.status!=='open' || health.dependencies?.signing?.held!==false || !Number.isFinite(healthAt) || Math.abs(now-healthAt)>300000) throw Error();
+            if(chain.asyncClaims!==true || rpc.result!==genesis || chain.network!=='testnet' || chain.genesisHash!==genesis || limits.network!=='testnet' || limits.stale!==false || limits.faucet?.status!=='open' || limits.faucet.agent?.claimPath!==path || limits.faucet.agent.grantFlop!==1 || limits.claimService?.indexerReady!==true || limits.claimService?.genesisHash!==genesis || !Number.isFinite(limitsAt) || Math.abs(now-limitsAt)>300000 || health.status!=='ok' || health.live!==true || health.ready!==true || health.connected!==true || health.dependencies?.funding?.ok!==true || health.dependencies?.funding?.stale!==false || health.dependencies?.funding?.faucet?.status!=='open' || health.dependencies?.signing?.held!==false || !Number.isFinite(healthAt) || Math.abs(now-healthAt)>300000) throw Error();
             stage='claim submission (check outcome before any new claim)';
             const nonce=validateNonce(process.env.CLAIM_NONCE);
             const {appendFileSync}=await import('node:fs');
             const record = text => { console.log(text); if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,text+'\n'); };
             record('Mabolla Testnet first-claim request; address: '+address+'; genesis: '+genesis+'; nonce: '+nonce+'; no inference performed by this job.');
             const signature='0x'+sign(null,Buffer.from(['flop-faucet-agent/v1',genesis,address,nonce].join('|')),key).toString('hex');
-            const response=await request(faucet+path,{address,nonce,signature});
-            const result=await response.json();
+            let response=await request(faucet+path,{address,nonce,signature,async:true});
+            let result=await response.json();
+            if(response.status===202){
+              if(result.status!=='pending' || typeof result.receipt!=='string' || !result.receipt) throw Error();
+              const receipt=result.receipt;
+              console.log('::add-mask::'+receipt);
+              record('Async claim reserved; nonce: '+nonce+'; pending. No new claim permitted until reconciled.');
+              for(let poll=0;poll<5 && response.status===202;poll++){
+                const delay=Number(response.headers.get('retry-after'));
+                if(!Number.isFinite(delay)||delay<1||delay>60) throw Error();
+                await new Promise(resolve=>setTimeout(resolve,delay*1000));
+                response=await fetch(faucet+path+'/status',{redirect:'error',signal:AbortSignal.timeout(15000),headers:{authorization:'Bearer '+receipt}});
+                result=await response.json();
+              }
+            }
             record(JSON.stringify(claimEvidence(response.status,result,response.headers.get('retry-after'))));
             record('Retry-After header: '+String(response.headers.get('retry-after')??'absent').replace(/[^0-9A-Za-z ,:-]/g,'').slice(0,80));
-            const reason=/^[a-z_]{1,64}$/.test(result.reason??'')?result.reason:'unreported';
-            if(!response.ok){record('Faucet HTTP '+response.status+'; reason: '+reason+'; retryAfterSeconds: '+(Number.isFinite(result.retryAfterSeconds)?result.retryAfterSeconds:'unspecified'));throw Error();}
-            if(!/^0x[0-9a-f]{64}$/i.test(result.txHash??'')) throw Error();
-            record('Faucet txHash: '+result.txHash+'; finality not verified. STOP before another claim; reconcile this exact nonce.');
+            if(response.status!==200 || !['included','finalized'].includes(result.status) || !/^0x[0-9a-f]{64}$/i.test(result.txHash??'')){
+              record('Claim not verified funded; HTTP '+response.status+'; preserve nonce '+nonce+' and reconcile before any further claim.');
+              throw Error();
+            }
+            record('Faucet txHash: '+result.txHash+'; checking exact transaction in finalized chain.');
+            const {connectFlopApi}=await import('./.flop-reviewed/node_modules/@flop-labs/sdk/dist/index.js');
+            const api=await connectFlopApi('wss://testnet.flop.network',undefined,{timeoutMs:20000,expectedGenesisHash:genesis});
+            try {
+              const head=await api.rpc.chain.getFinalizedHead();
+              const header=await api.rpc.chain.getHeader(head);
+              let found=null;
+              for(let depth=0;depth<50 && !found;depth++){
+                const number=header.number.toBigInt()-BigInt(depth);
+                if(number<0n) break;
+                const hash=await api.rpc.chain.getBlockHash(number.toString());
+                const block=await api.rpc.chain.getBlock(hash);
+                const index=block.block.extrinsics.findIndex(x=>x.hash.toHex().toLowerCase()===result.txHash.toLowerCase());
+                if(index<0)continue;
+                const at=await api.at(hash), events=await at.query.system.events();
+                const relevant=events.filter(e=>e.phase.isApplyExtrinsic&&e.phase.asApplyExtrinsic.toNumber()===index);
+                const success=relevant.some(e=>e.event.section==='system'&&e.event.method==='ExtrinsicSuccess');
+                const transfer=relevant.find(e=>e.event.section==='balances'&&e.event.method==='Transfer'&&e.event.data[1].toString()===address);
+                if(!success||!transfer||transfer.event.data[2].toBigInt()!==1000000000000000000n)throw Error();
+                const account=await at.query.system.account(address);
+                found={txHash:result.txHash,finalizedBlock:hash.toHex(),blockNumber:number.toString(),recipient:address,account:account.toJSON()};
+              }
+              if(!found)throw Error();
+              record('VERIFIED FINALIZED GRANT '+JSON.stringify(found));
+            }finally{await api.disconnect();}
 
           } catch {
             console.error('Stopped at: '+stage+'');
