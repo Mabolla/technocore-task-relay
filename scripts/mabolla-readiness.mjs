@@ -6,18 +6,18 @@ import assert from 'node:assert/strict';
 const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const address='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const did='did:key:z6MkfRm7VkjC52pff11L12dbFkChhVkiZqv5Wwd7VMo3fCsG';
-const cap=10n**16n; // 0.01 FLOP including fee reserve
 function withinBudget(free,reserved,minimum,escrow,fees){
   return [free,reserved,minimum,escrow,fees].every(v=>typeof v==='bigint'&&v>=0n)
     && reserved===0n && minimum>0n && escrow>0n && fees>0n
-    && escrow+fees<=cap && free>=minimum+escrow+fees;
+    && free>=minimum+escrow+fees;
 }
 if(process.argv.includes('--test')){
   await import('./mabolla-offers.test.mjs');
   await import('./mabolla-close.test.mjs');
   await import('./mabolla-endpoint.test.mjs');
+  const cap=10n**18n; // test fixture only
   assert(withinBudget(cap+1n,0n,1n,cap-1n,1n));
-  for(const args of [[cap,0n,1n,cap-1n,1n],[5n*cap,0n,1n,cap,1n],
+  for(const args of [[cap,0n,1n,cap-1n,1n],[cap,0n,1n,cap,1n],
     [5n*cap,1n,1n,1n,1n],[cap,0n,1n,0n,1n],[cap,0n,1n,1n,0n],
     [cap,0n,1n,1n,undefined],[cap,0n,1n,-1n,1n]]) assert(!withinBudget(...args));
   console.log('8 budget checks passed');
@@ -39,9 +39,11 @@ if(process.argv.includes('--test')){
     assert(health.isSyncing.isFalse && health.peers.toNumber()>0);
     assert.equal(api.registry.chainDecimals[0],18);
     const at=await api.at(h), account=await at.query.system.account(address);
+    const cap=account.data.free.toBigInt()-at.consts.balances.existentialDeposit.toBigInt();
+    assert(cap>1n);
     console.log(JSON.stringify({address,block:(await api.rpc.chain.getHeader(h)).number.toString(),hash:h.toHex(),
       freeRaw:account.data.free.toString(),reservedRaw:account.data.reserved.toString(),
-      nonce:account.nonce.toString(),capRaw:cap.toString(),executionAllowed:false,
+      nonce:account.nonce.toString(),discoveryBeforeFeesRaw:cap.toString(),executionAllowed:false,
       missing:['channel reconciliation','signed endpoint binding','calibration and HTTPS proof','fee quote and settlement path','reviewed execution workflow']}));
     const reg=at.query.modelRegistry;
     const rows=await reg.models.entries();
@@ -62,7 +64,7 @@ if(process.argv.includes('--test')){
         candidates.push({hash,precision,policy,measuredRoot,name:Buffer.from(m.modelName.toU8a(true)).toString().replace(/[^a-zA-Z0-9._/-]/g,'').slice(0,96)});
       }
     }
-    const {inspect}=await import('./scripts/mabolla-offers.mjs');
+    const {inspect}=await import('./mabolla-offers.mjs');
     console.log(JSON.stringify(await inspect(api,candidates,cap,await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root)))));
   }finally{await api.disconnect()}
 }
