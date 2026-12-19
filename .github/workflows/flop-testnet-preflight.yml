@@ -5,6 +5,9 @@ on:
       claim:
         type: boolean
         default: false
+      controlled_retries:
+        type: boolean
+        default: false
       nonce:
         description: 'Canonical durable claim nonce; reuse only for unresolved outcome'
         type: string
@@ -18,7 +21,7 @@ concurrency:
 jobs:
   preflight:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: node --test tests/flop-testnet-preflight.test.mjs tests/flop-claim-policy.test.mjs
@@ -52,6 +55,7 @@ jobs:
       - name: Submit one Testnet faucet claim
         if: inputs.claim && github.ref == 'refs/heads/main'
         env:
+          RETRIES: ${{ inputs.controlled_retries }}
           CLAIM_NONCE: ${{ inputs.nonce }}
           AGENT_KEY: ${{ secrets.TECHNOCORE_AGENT_PRIVATE_KEY }}
         run: |
@@ -62,6 +66,7 @@ jobs:
           try {
             const key = createPrivateKey({key:Buffer.from(process.env.AGENT_KEY ?? '', 'base64'),format:'der',type:'pkcs8'});
             if (key.asymmetricKeyType !== 'ed25519') throw Error();
+            delete process.env.AGENT_KEY;
             const raw = Buffer.from(createPublicKey(key).export({format:'jwk'}).x,'base64url');
             if (raw.length !== 32) throw Error();
             const encode = bytes => {
@@ -80,20 +85,56 @@ jobs:
             const faucet='https://faucet.flop.network';
             const path='/v1/testnet/agent-claims';
             const request=(url,body)=>fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000),...(body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
+            async function ready(){
             stage='network and limits';
             const checks=await Promise.all([request('https://testnet.flop.network/',{jsonrpc:'2.0',id:1,method:'chain_getBlockHash',params:[0]}),request(faucet+'/chain'),request(faucet+'/limits'),request(faucet+'/health')]);
             if(checks.some(x=>!x.ok)){console.error('HTTP status (RPC genesis / faucet chain / faucet limits / faucet health): '+checks.map(x=>x.status).join(' / '));throw Error();}
             const [rpc,chain,limits,health]=await Promise.all(checks.map(x=>x.json()));
             const now=Date.now(), limitsAt=Date.parse(limits.asOf), healthAt=Date.parse(health.dependencies?.funding?.asOf);
             if(chain.asyncClaims!==true || chain.agentClaims?.path!==path || chain.agentClaims?.starterFlop!==5 || rpc.result!==genesis || chain.network!=='testnet' || chain.genesisHash!==genesis || limits.network!=='testnet' || limits.stale!==false || limits.faucet?.status!=='open' || limits.faucet.agent?.claimPath!==path || limits.faucet.agent.grantFlop!==5 || limits.claimService?.indexerReady!==true || limits.claimService?.genesisHash!==genesis || !Number.isFinite(limitsAt) || Math.abs(now-limitsAt)>300000 || health.status!=='ok' || health.live!==true || health.ready!==true || health.connected!==true || health.dependencies?.funding?.ok!==true || health.dependencies?.funding?.stale!==false || health.dependencies?.funding?.faucet?.status!=='open' || health.dependencies?.signing?.held!==false || !Number.isFinite(healthAt) || Math.abs(now-healthAt)>300000) throw Error();
+            }
+            await ready();
             stage='claim submission (check outcome before any new claim)';
             const nonce=validateNonce(process.env.CLAIM_NONCE);
             const {appendFileSync}=await import('node:fs');
             const record = text => { console.log(text); if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,text+'\n'); };
             record('Mabolla Testnet first-claim request; address: '+address+'; genesis: '+genesis+'; nonce: '+nonce+'; no inference performed by this job.');
             const signature='0x'+sign(null,Buffer.from(['flop-faucet-agent/v1',genesis,address,nonce].join('|')),key).toString('hex');
-            let response=await request(faucet+path,{address,nonce,signature,async:true});
-            let result=await response.json();
+            function waitSeconds(http,r,h){
+              if(http!==503 || r?.queue!=='busy' || r.reason!=='faucet_busy' || r.action!=='retry_later' || r.txHash!=null || r.receipt!=null || r.status!=null || r.paid===true || !/^[1-9][0-9]{0,2}$/.test(h) || !Number.isSafeInteger(r.retryAfterSeconds) || r.retryAfterSeconds<1) return 0;
+              const seconds=Math.max(Number(h),r.retryAfterSeconds,10);
+              return seconds<=90 ? seconds : 0;
+            }
+            const limit=process.env.RETRIES==='true' && nonce==='1797699334894' && process.env.GITHUB_RUN_ATTEMPT==='1' ? 10 : 1;
+            let response,result;
+            for(let i=1;i<=limit;i++){
+              if(i>1){
+                stage='retry finalized guard';
+                const {connectFlopApi}=await import('./.flop-reviewed/node_modules/@flop-labs/sdk/dist/index.js');
+                const api=await connectFlopApi('wss://testnet.flop.network',undefined,{timeoutMs:20000,expectedGenesisHash:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800'});
+                try {
+                  const health=await api.rpc.system.health();
+                  if(health.isSyncing.isTrue || Number(health.peers.toString())<1) throw Error('RPC not ready');
+                  const hash=await api.rpc.chain.getFinalizedHead();
+                  const at=await api.at(hash);
+                  const account=await at.query.system.account('5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn');
+                  const evidence={stage:'finalized preclaim',block:hash.toHex(),runtime:api.runtimeVersion.specVersion.toString(),account:account.toJSON()};
+                  appendFileSync(process.env.GITHUB_STEP_SUMMARY,JSON.stringify(evidence)+'\n');
+                  console.log(JSON.stringify(evidence));
+                  if(account.data.free.toBigInt()!==0n || account.data.reserved.toBigInt()!==0n || account.nonce.toBigInt()!==0n) throw Error('Nonempty account: reconcile before first grant');
+                } finally {await api.disconnect();}
+      
+                await ready();
+              }
+              stage='claim submission; reconcile before retry';
+              record('Submission '+i+'/'+limit+' nonce '+nonce);
+              response=await request(faucet+path,{address,nonce,signature,async:true});
+              result=await response.json();
+              const h=response.headers.get('retry-after'), delay=waitSeconds(response.status,result,h);
+              if(!delay || i===limit) break;
+              record('Edge busy '+i+' wait '+delay+'s '+JSON.stringify(claimEvidence(response.status,result,h)));
+              await new Promise(resolve=>setTimeout(resolve,delay*1000));
+            }
             if(response.status===202){
               if(result.status!=='pending' || typeof result.receipt!=='string' || !result.receipt) throw Error();
               const receipt=result.receipt;
