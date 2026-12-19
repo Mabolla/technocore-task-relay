@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
-export async function auditClose(api,{height,tx,channel,miner,escrow,fees,gn}){
+export async function auditClose(api,{height,tx,channel,miner,escrow,fees,gn,approvedTotal}){
   assert.equal(api.genesisHash.toHex(),genesis);
   for(const x of [tx,channel])assert(/^0x[0-9a-f]{64}$/.test(x)&&BigInt(x)>0n);
   assert(Number.isSafeInteger(height)&&height>0);
   assert([escrow,fees,gn].every(x=>typeof x==='bigint'&&x>0n));
-  assert(escrow+fees<=10n**16n);
+  assert(typeof approvedTotal==='bigint'&&escrow+fees<=approvedTotal);
   assert(typeof miner==='string'&&miner.length===48&&miner!==wallet);
   const c=api.rpc.chain, head=await c.getFinalizedHead();
   assert((await c.getHeader(head)).number.toNumber()>=height);
