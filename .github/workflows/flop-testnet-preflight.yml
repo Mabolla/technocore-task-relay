@@ -107,6 +107,7 @@ jobs:
                 result=await response.json();
               }
             }
+            if(response.status===503 && result?.reason==='faucet_busy') record('Busy queue classification: '+(result.queue==='busy'?'edge_busy':result.queue===undefined?'field_absent':'other'));
             record(JSON.stringify(claimEvidence(response.status,result,response.headers.get('retry-after'))));
             record('Retry-After header: '+String(response.headers.get('retry-after')??'absent').replace(/[^0-9A-Za-z ,:-]/g,'').slice(0,80));
             if(response.status!==200 || !['included','finalized'].includes(result.status) || !/^0x[0-9a-f]{64}$/i.test(result.txHash??'')){
