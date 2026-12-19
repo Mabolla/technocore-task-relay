@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {auditClose} from './mabolla-close.mjs';
 const hash=x=>({toHex:()=>x}), num=x=>({toNumber:()=>x,toBigInt:()=>BigInt(x),toString:()=>String(x)});
-const p={height:20,tx:'0x'+'a'.repeat(64),channel:'0x'+'b'.repeat(64),miner:'5'.repeat(48),escrow:9n,fees:1n,gn:3n};
+const p={height:20,tx:'0x'+'a'.repeat(64),channel:'0x'+'b'.repeat(64),miner:'5'.repeat(48),approvedTotal:10n,escrow:9n,fees:1n,gn:3n};
 const ex={hash:hash(p.tx),isSigned:true,signer:p.miner,method:{section:'computeChannel',method:'settle'}};
 const phase={isApplyExtrinsic:true,asApplyExtrinsic:num(0)};
 const data=[hash(p.channel),num(8),num(1),num(3),{isTrue:true}];
