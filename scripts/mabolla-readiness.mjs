@@ -40,5 +40,25 @@ if(process.argv.includes('--test')){
       freeRaw:account.data.free.toString(),reservedRaw:account.data.reserved.toString(),
       nonce:account.nonce.toString(),capRaw:cap.toString(),executionAllowed:false,
       missing:['channel reconciliation','signed offer and registered model','calibration and HTTPS proof','fee quote and settlement path','explicit approval']}));
+    const reg=at.query.modelRegistry;
+    const rows=await reg.models.entries();
+    const candidates=[];
+    for(const [k,v] of rows.slice(0,32)){
+      if(!v.isSome)continue;
+      const m=v.unwrap(),hash=k.args[0].toHex();
+      if(m.status.toString()!=='Verified')continue;
+      const policies=await reg.allowedDecodePolicies(hash);
+      if(!policies.isSome||policies.unwrap().length!==1)continue;
+      const policy=policies.unwrap()[0].toHex();
+      for(const p of m.supportedPrecisions){
+        const precision=p.toString();
+        const root=await reg.measuredRoots(hash,precision);
+        if(!root.isSome)continue;
+        const measuredRoot=root.unwrap().toHex();
+        if(![hash,policy,measuredRoot].every(x=>/^0x[0-9a-f]{64}$/.test(x)&&!/^0x0+$/.test(x)))continue;
+        candidates.push({hash,precision,policy,measuredRoot,name:Buffer.from(m.modelName.toU8a(true)).toString().replace(/[^a-zA-Z0-9._/-]/g,'').slice(0,96)});
+      }
+    }
+    console.log(JSON.stringify({registrySize:rows.length,checked:Math.min(32,rows.length),candidates,executionAllowed:false}));
   }finally{await api.disconnect()}
 }
