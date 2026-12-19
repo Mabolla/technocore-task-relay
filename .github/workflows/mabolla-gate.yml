@@ -15,3 +15,6 @@ jobs:
           persist-credentials: false
       - run: node --test scripts/mabolla-gate.test.mjs
       - run: node scripts/mabolla-readiness.mjs --test
+      - name: Install pinned SDK without lifecycle scripts for fixture tests
+        run: npm install --prefix .flop-reviewed --ignore-scripts --no-audit --no-fund --save-exact @flop-labs/sdk@0.16.0
+      - run: node --test scripts/mabolla-reservation.test.mjs
