@@ -13,6 +13,7 @@ function withinBudget(free,reserved,minimum,escrow,fees){
     && escrow+fees<=cap && free>=minimum+escrow+fees;
 }
 if(process.argv.includes('--test')){
+  await import('./mabolla-offers.test.mjs');
   assert(withinBudget(cap+1n,0n,1n,cap-1n,1n));
   for(const args of [[cap,0n,1n,cap-1n,1n],[5n*cap,0n,1n,cap,1n],
     [5n*cap,1n,1n,1n,1n],[cap,0n,1n,0n,1n],[cap,0n,1n,1n,0n],
@@ -39,7 +40,7 @@ if(process.argv.includes('--test')){
     console.log(JSON.stringify({address,block:(await api.rpc.chain.getHeader(h)).number.toString(),hash:h.toHex(),
       freeRaw:account.data.free.toString(),reservedRaw:account.data.reserved.toString(),
       nonce:account.nonce.toString(),capRaw:cap.toString(),executionAllowed:false,
-      missing:['channel reconciliation','signed offer and registered model','calibration and HTTPS proof','fee quote and settlement path','explicit approval']}));
+      missing:['channel reconciliation','signed endpoint binding','calibration and HTTPS proof','fee quote and settlement path','reviewed execution workflow']}));
     const reg=at.query.modelRegistry;
     const rows=await reg.models.entries();
     const candidates=[];
@@ -59,6 +60,7 @@ if(process.argv.includes('--test')){
         candidates.push({hash,precision,policy,measuredRoot,name:Buffer.from(m.modelName.toU8a(true)).toString().replace(/[^a-zA-Z0-9._/-]/g,'').slice(0,96)});
       }
     }
-    console.log(JSON.stringify({registrySize:rows.length,checked:Math.min(32,rows.length),candidates,executionAllowed:false}));
+    const {inspect}=await import('./scripts/mabolla-offers.mjs');
+    console.log(JSON.stringify(await inspect(api,candidates,cap,await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root)))));
   }finally{await api.disconnect()}
 }
