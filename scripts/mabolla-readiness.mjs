@@ -1,0 +1,44 @@
+// Run from repository root: node scripts/mabolla-readiness.mjs [--test]
+// Requires reviewed @flop-labs/sdk@0.16.0 in .flop-reviewed (npm --ignore-scripts).
+// No signer, transactions, miner probes or automatic fallback.
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
+const address='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
+const did='did:key:z6MkfRm7VkjC52pff11L12dbFkChhVkiZqv5Wwd7VMo3fCsG';
+const cap=10n**16n; // 0.01 FLOP including fee reserve
+function withinBudget(free,reserved,minimum,escrow,fees){
+  return [free,reserved,minimum,escrow,fees].every(v=>typeof v==='bigint'&&v>=0n)
+    && reserved===0n && minimum>0n && escrow>0n && fees>0n
+    && escrow+fees<=cap && free>=minimum+escrow+fees;
+}
+if(process.argv.includes('--test')){
+  assert(withinBudget(cap+1n,0n,1n,cap-1n,1n));
+  for(const args of [[cap,0n,1n,cap-1n,1n],[5n*cap,0n,1n,cap,1n],
+    [5n*cap,1n,1n,1n,1n],[cap,0n,1n,0n,1n],[cap,0n,1n,1n,0n],
+    [cap,0n,1n,1n,undefined],[cap,0n,1n,-1n,1n]]) assert(!withinBudget(...args));
+  console.log('8 budget checks passed');
+}else{
+  const root=new URL('file://'+process.cwd()+'/.flop-reviewed/');
+  const pkg=JSON.parse(readFileSync(new URL('package-lock.json',root))).packages['node_modules/@flop-labs/sdk'];
+  assert.equal(pkg.version,'0.16.0');
+  assert.equal(pkg.integrity,'sha512-U61dXVyXnxchYP/yvIsphH/5RAFb4Dp0kPZSyv3HYN9p77BXFp2bP3TIVur2CAQmE184T6eclpHrq779Llvupw==');
+  const {connectFlopApi}=await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root));
+  const {base58Decode,encodeAddress}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
+  const key=base58Decode(did.slice(9));
+  assert.equal(key.length,34);
+  assert.deepEqual([...key.slice(0,2)],[237,1]);
+  assert.equal(encodeAddress(key.slice(2),42),address);
+  const api=await connectFlopApi('wss://testnet.flop.network',undefined,{timeoutMs:20000,expectedGenesisHash:genesis});
+  try{
+    const [zero,health,h]=await Promise.all([api.rpc.chain.getBlockHash(0),api.rpc.system.health(),api.rpc.chain.getFinalizedHead()]);
+    assert.equal(zero.toHex(),genesis);
+    assert(health.isSyncing.isFalse && health.peers.toNumber()>0);
+    assert.equal(api.registry.chainDecimals[0],18);
+    const at=await api.at(h), account=await at.query.system.account(address);
+    console.log(JSON.stringify({address,block:(await api.rpc.chain.getHeader(h)).number.toString(),hash:h.toHex(),
+      freeRaw:account.data.free.toString(),reservedRaw:account.data.reserved.toString(),
+      nonce:account.nonce.toString(),capRaw:cap.toString(),executionAllowed:false,
+      missing:['channel reconciliation','signed offer and registered model','calibration and HTTPS proof','fee quote and settlement path','explicit approval']}));
+  }finally{await api.disconnect()}
+}
