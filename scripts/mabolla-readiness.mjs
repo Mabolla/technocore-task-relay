@@ -14,6 +14,7 @@ function withinBudget(free,reserved,minimum,escrow,fees){
 }
 if(process.argv.includes('--test')){
   await import('./mabolla-offers.test.mjs');
+  await import('./mabolla-close.test.mjs');
   assert(withinBudget(cap+1n,0n,1n,cap-1n,1n));
   for(const args of [[cap,0n,1n,cap-1n,1n],[5n*cap,0n,1n,cap,1n],
     [5n*cap,1n,1n,1n,1n],[cap,0n,1n,0n,1n],[cap,0n,1n,1n,0n],
