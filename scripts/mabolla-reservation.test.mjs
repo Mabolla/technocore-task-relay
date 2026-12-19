@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {reservedGate} from './mabolla-reservation.mjs';
+import {githubGate} from './mabolla-github-lock.mjs';
 import {readFileSync} from 'node:fs';
 const root=new URL('../.flop-reviewed/',import.meta.url);
 const pkg=JSON.parse(readFileSync(new URL('package-lock.json',root))).packages['node_modules/@flop-labs/sdk'];
@@ -63,3 +64,51 @@ test('rerun blocked before persistence',()=>{
   assert.throws(()=>s.run('10','2'));
   assert.equal(s.records.length,0);
 });
+function transport(mode){
+  const calls=[];
+  let tag,ref,checks=0;
+  const request=async(url,init)=>{
+    calls.push(init.method);
+    assert.equal(init.redirect,'error');
+    assert.equal(init.credentials,'omit');
+    assert(url.startsWith('https://api.github.com/repos/Mabolla/technocore-task-relay/git/'));
+    const body=init.body && JSON.parse(init.body);
+    const response=(data,status=body?201:200)=>({status,json:async()=>data});
+    if(body && url.endsWith('/tags')){
+      tag={...body,object:{type:'commit',sha:body.object},sha:'b'.repeat(40)};
+      return response(tag);
+    }
+    if(body && url.endsWith('/refs')){
+      ref={ref:body.ref,object:{type:'tag',sha:body.sha}};
+      if(mode==='lost') throw Error('private server error');
+      return response(ref,typeof mode==='number'?mode:201);
+    }
+    if(url.endsWith('/ref/tags/mabolla-testnet-first-inference-v1'))
+      return response(mode==='wrongRef'?{...ref,ref:'other'}:ref);
+    assert(url.endsWith('/tags/'+'b'.repeat(40)));
+    return response(mode==='wrongMessage'?{...tag,message:'other'}:tag);
+  };
+  const gate=githubGate(plan,{githubToken:'fixture'.repeat(4),request,decodeAddress,encodeAddress,channelIdV1,
+    env:{GITHUB_REPOSITORY:'Mabolla/technocore-task-relay',GITHUB_REF:'refs/heads/main',
+      GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_RUN_ID:'42',GITHUB_RUN_ATTEMPT:'1',GITHUB_SHA:'a'.repeat(40)},
+    refresh:async r=>{
+      checks++;
+      return {...r,height:19n,free:56n,reserved:0n,minimum:1n,fee:4n,freshProof:true,noPriorSession:true};
+    }});
+  return {calls,run:()=>gate(...call),checks:()=>checks};
+}
+test('read back both ref and annotation before final refresh',async()=>{
+  const t=transport('ok');
+  await t.run();
+  assert.deepEqual(t.calls,['POST','POST','GET','GET']);
+  assert.equal(t.checks(),1);
+});
+for(const mode of [302,403,409,422,429,503,'lost','wrongRef','wrongMessage']){
+  test('transport stops on '+mode,async()=>{
+    const t=transport(mode);
+    await assert.rejects(t.run(),/Reservation outcome unknown/);
+    await assert.rejects(t.run());
+    assert.equal(t.checks(),0);
+    assert.equal(t.calls.filter(x=>x==='POST').length,2);
+  });
+}
