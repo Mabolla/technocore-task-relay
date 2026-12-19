@@ -1,0 +1,23 @@
+name: Mabolla Testnet readiness (no signing)
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: mabolla-flop-testnet
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b16306b30ef3886514c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/mabolla-readiness.mjs --test
+      - run: npm install --prefix .flop-reviewed --ignore-scripts --no-audit --no-fund --save-exact @flop-labs/sdk@0.16.0
+      - name: Read finalized state only
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/mabolla-readiness.mjs | tee -a "$GITHUB_STEP_SUMMARY"
