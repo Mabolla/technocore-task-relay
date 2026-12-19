@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {reservedGate} from './mabolla-reservation.mjs';
 import {githubGate} from './mabolla-github-lock.mjs';
+import {guardedSessionSigner,validatePayload} from './mabolla-signer.mjs';
 import {readFileSync} from 'node:fs';
 const root=new URL('../.flop-reviewed/',import.meta.url);
 const pkg=JSON.parse(readFileSync(new URL('package-lock.json',root))).packages['node_modules/@flop-labs/sdk'];
@@ -9,7 +10,8 @@ assert(pkg.version==='0.16.0' && pkg.integrity==='sha512-U61dXVyXnxchYP/yvIsphH/
 const sdk=file=>import(new URL('node_modules/@flop-labs/sdk/dist/compute-channel/'+file+'.js',root));
 const {channelIdV1}=await sdk('transcript');
 const {offerOpenCall}=await sdk('chain');
-const {decodeAddress,encodeAddress}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
+const {decodeAddress,encodeAddress,base58Decode}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
+const {TypeRegistry}=await import(new URL('node_modules/@polkadot/types/create/index.js',root));
 const modelHash=Buffer.from('263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087','hex');
 const offer={miner:'5GWuVgcoBp6C6ADhqdzbPzFF3LjPJmXonj6GjVrFZu95BQx5',modelHash,
   precision:2,enclaveKey:Buffer.alloc(32,2),minEscrow:50n,maxTurns:1,maxDuration:60n,
@@ -102,6 +104,41 @@ test('read back both ref and annotation before final refresh',async()=>{
   await t.run();
   assert.deepEqual(t.calls,['POST','POST','GET','GET']);
   assert.equal(t.checks(),1);
+});
+const registry=new TypeRegistry();
+const genesisHash='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
+const api={registry,genesisHash:{toHex:()=>genesisHash},
+  runtimeVersion:{specVersion:{toHex:()=>'0x00000001'},transactionVersion:{toHex:()=>'0x00000001'}}};
+const method='0x01020304';
+const payload={address:'5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn',
+  method,version:4,genesisHash,nonce:'0x00000000',tip:'0x00',assetId:null,metadataHash:null,
+  mode:0,withSignedTransaction:false,specVersion:'0x00000001',transactionVersion:'0x00000001',
+  signedExtensions:registry.signedExtensions,blockNumber:'0x00000064',blockHash:'0x'+'ab'.repeat(32),
+  era:registry.createType('ExtrinsicEra',{current:100,period:64}).toHex()};
+test('real codec: mortal v4 fixture; no wallet loaded',()=>{
+  validatePayload(api,payload,method,0n);
+  const era=registry.createType('ExtrinsicEra',payload.era).asMortalEra;
+  assert.equal(era.birth(100),100);
+  assert.equal(era.death(100),164);
+  assert(registry.createType('ExtrinsicPayload',payload,{version:4}).toU8a().length>0);
+});
+for(const [field,value] of Object.entries({address:offer.miner,genesisHash:payload.blockHash,
+  method:'0x01020305',nonce:'0x01',tip:'0x01',mode:1,version:5,assetId:2,era:'0x00',
+  specVersion:'0x02',transactionVersion:'0x02',withSignedTransaction:true,signedExtensions:[]})){
+  test('reject changed '+field,()=>assert.throws(()=>validatePayload(api,{...payload,[field]:value},method,0n)));
+}
+test('unarmed SDK signer rejects before network and key access',async()=>{
+  let accessed=false;
+  const deny=()=>{accessed=true;throw Error('unexpected access')};
+  const g=guardedSessionSigner(plan,{api,base58Decode,encodeAddress,decodeAddress,channelIdV1,
+    env:{GITHUB_REPOSITORY:'Mabolla/technocore-task-relay',GITHUB_REF:'refs/heads/main',
+      GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_RUN_ID:'42',GITHUB_RUN_ATTEMPT:'1',GITHUB_SHA:'a'.repeat(40)},
+    request:deny,loadKey:deny,githubToken:'fixture'.repeat(4)});
+  assert.equal(g.signer.address,payload.address);
+  assert.equal(g.signer.signer.signRaw,undefined);
+  await assert.rejects(g.signer.signer.signPayload(payload));
+  await assert.rejects(g.beforeOpen(...call));
+  assert.equal(accessed,false);
 });
 for(const mode of [302,403,409,422,429,503,'lost','wrongRef','wrongMessage']){
   test('transport stops on '+mode,async()=>{
