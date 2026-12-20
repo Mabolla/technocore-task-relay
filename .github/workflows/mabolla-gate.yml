@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node --check scripts/mabolla-admission.mjs
-      - run: node --test scripts/mabolla-{registry,dns,proof,endpoint,gate,cooperative,offers,close}.test.mjs
+      - run: node --test scripts/mabolla-{registry,dns,proof,endpoint,gate,cooperative,offers,close,settlement}.test.mjs
         shell: bash
       - run: node scripts/mabolla-readiness.mjs --test
       - name: Install pinned SDK without lifecycle scripts for fixture tests
