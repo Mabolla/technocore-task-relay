@@ -1,0 +1,60 @@
+// Read only. No contact with directory-supplied URLs, even when signatures verify.
+import {readFileSync} from 'node:fs';
+import {bindEndpoint} from './mabolla-endpoint.mjs';
+const root=new URL('../.flop-reviewed/',import.meta.url);
+const genesis='918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
+const hash='263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087';
+const indexerUrl='https://mailbox.testnet.flop.network';
+const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
+function requireOk(ok,code){if(!ok)throw new Error(code);}
+async function main(){
+  const lock=JSON.parse(readFileSync(new URL('package-lock.json',root)));
+  const pkg=lock.packages['node_modules/@flop-labs/sdk'];
+  requireOk(pkg.version==='0.16.0' && pkg.integrity==='sha512-U61dXVyXnxchYP/yvIsphH/5RAFb4Dp0kPZSyv3HYN9p77BXFp2bP3TIVur2CAQmE184T6eclpHrq779Llvupw==','PIN');
+  const sdkFile=file=>import(new URL('node_modules/@flop-labs/sdk/dist/'+file+'.js',root));
+  const sdk=await sdkFile('index');
+  const admission=await sdkFile('miner-admission');
+  const {decodeAddress,encodeAddress}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
+  await sdk.computeChannel.ready();
+  const raw=process.env.PUBLIC_MINER_AD;
+  requireOk(raw && raw.length<=4096,'NO_AD');
+  const ad=JSON.parse(raw);
+  const signed=admission.verifyMinerEndpointAd(ad,Buffer.from(genesis,'hex'));
+  requireOk(signed && signed.endpoint===process.env.REVIEWED_ORIGIN,'AD_MISMATCH');
+  const age=Date.now()-signed.issuedAtMs;
+  requireOk(age>=0 && age<300000,'STALE');
+  const miner=encodeAddress(signed.account,42);
+  requireOk(miner!==wallet,'SELF');
+  const api=await sdk.connectFlopApi('wss://testnet.flop.network',undefined,
+    {timeoutMs:20000,expectedGenesisHash:'0x'+genesis});
+  try{
+    const h=await api.rpc.chain.getFinalizedHead(),at=await api.at(h);
+    const health=await api.rpc.system.health();
+    requireOk(health.isSyncing.isFalse && health.peers.toNumber()>0 &&
+      (await api.rpc.chain.getBlockHash(0)).toHex()==='0x'+genesis,'CHAIN');
+    const account=await at.query.system.account(wallet);
+    const cap=account.data.free.toBigInt()-at.consts.balances.existentialDeposit.toBigInt();
+    requireOk(account.data.reserved.toBigInt()===0n && cap>1n,'BALANCE');
+    const listing=await sdk.listDirectSessionOffers({api,indexerUrl,miner,
+      modelHash:Buffer.from(hash,'hex'),precision:2,maxFlop:cap-1n});
+    const row=listing.offers.find(({offer:o})=>!o.forward && o.feeProfile===1 && o.capacityHint>0 &&
+      o.maxTurns>=1 && o.minEscrow>0n && o.minEscrow<cap && Buffer.from(o.enclaveKey).equals(signed.enclaveKey));
+    requireOk(row,'NO_OFFER');
+    const {hasPendingCalibrationRecovery}=await sdkFile('compute-channel/capacity-reservation');
+    const head=await api.rpc.chain.getFinalizedHead(),view=await api.at(head);
+    const height=(await api.rpc.chain.getHeader(head)).number.toBigInt();
+    const calibration=view.query.hwCalibration;
+    const burst=await calibration.benchmarkBurstCaps(miner);
+    requireOk(burst.isSome && !await hasPendingCalibrationRecovery(calibration,miner) &&
+      height<burst.unwrap().acceptedAt.toBigInt()+view.consts.hwCalibration.calibrationLeaseBlocks.toBigInt(),'CALIBRATION');
+    requireOk(height<row.offer.expiry,'EXPIRED');
+    bindEndpoint(admission,ad,row.offer,decodeAddress,process.env.REVIEWED_ORIGIN);
+    console.log(JSON.stringify({miner,block:String(height),offerNonce:String(row.offer.nonce),
+      minEscrowRaw:String(row.offer.minEscrow),adBound:true,infoProof:false,executionAllowed:false}));
+  }finally{await api.disconnect();}
+}
+main().catch(e=>{
+  const known=['PIN','NO_AD','AD_MISMATCH','SELF','STALE','CHAIN','BALANCE','NO_OFFER','CALIBRATION','EXPIRED'];
+  console.error('Admission blocked:',known.includes(e?.message)?e.message:'INVALID_OR_UNAVAILABLE');
+  process.exitCode=1;
+});
