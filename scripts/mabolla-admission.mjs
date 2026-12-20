@@ -1,4 +1,6 @@
-// Read only. No contact with directory-supplied URLs, even when signatures verify.
+// No contact based on workflow input or a directory listing alone.
+import {allowsProof,finalizedRegistryVersion} from './mabolla-registry.mjs';
+import {checkPinnedProof} from './mabolla-proof.mjs';
 import {readFileSync} from 'node:fs';
 import {bindEndpoint} from './mabolla-endpoint.mjs';
 const root=new URL('../.flop-reviewed/',import.meta.url);
@@ -48,9 +50,16 @@ async function main(){
     requireOk(burst.isSome && !await hasPendingCalibrationRecovery(calibration,miner) &&
       height<burst.unwrap().acceptedAt.toBigInt()+view.consts.hwCalibration.calibrationLeaseBlocks.toBigInt(),'CALIBRATION');
     requireOk(height<row.offer.expiry,'EXPIRED');
-    bindEndpoint(admission,ad,row.offer,decodeAddress,process.env.REVIEWED_ORIGIN);
+    const approvedOrigin=process.env.REVIEWED_ORIGIN;
+    const registryVersion=await finalizedRegistryVersion(view);
+    requireOk(row.offer.miner===miner,'AD_MISMATCH');
+    bindEndpoint(admission,ad,row.offer,decodeAddress,approvedOrigin);
+    const permitted=allowsProof(miner,approvedOrigin);
+    const proof=permitted ? await checkPinnedProof({sdk:admission,ad,offer:row.offer,
+      decodeAddress,approvedOrigin,registryVersion}) : null;
     console.log(JSON.stringify({miner,block:String(height),offerNonce:String(row.offer.nonce),
-      minEscrowRaw:String(row.offer.minEscrow),adBound:true,infoProof:false,executionAllowed:false}));
+      minEscrowRaw:String(row.offer.minEscrow),adBound:true,registryVersion,
+      originAuthorized:permitted,infoProof:proof?.proofVerified===true,executionAllowed:false}));
   }finally{await api.disconnect();}
 }
 main().catch(e=>{
