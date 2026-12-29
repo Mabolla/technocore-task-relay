@@ -11,15 +11,15 @@ function hex(bytes){
 }
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
-const model='0x263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087';
-const policy='0x863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f';
+const model='0x5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099';
+const policy='0xbe4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b';
 
 // Only for an admitted, pinned runtime. No key, SDK invocation or authorization here.
 // SDK 0.19.0 passes maxFlop as the exact escrow, NOT as a total spending cap.
 export function prepareOneTurn(runtime,plan,selected,reserve){
   const entry=plan.catalogEntry, f=entry?.['x-flop'];
-  assert(entry?.id==='qwen/qwen3-1.7b' && checkSampling(entry) &&
-    f.registry_model==='Qwen/Qwen3-1.7B' && f.registry_version===plan.registryVersion &&
+  assert(entry?.id==='qwen/qwen4-35b-a3b-fp8' && checkSampling(entry) &&
+    f.registry_model==='Qwen/Qwen4-35B-A3B-FP8' && f.registry_version==='1' && plan.registryVersion==='1' &&
     f.precision===2 && f.model_hash===model && f.decode_policy_hash===policy,
     'No matching fixed greedy profile; do not open');
   const {escrow,fees,minimum,free,miner}=plan;
@@ -42,6 +42,13 @@ export function prepareOneTurn(runtime,plan,selected,reserve){
     assert(args[5]===escrow && args[7]==='Standard' && args[8]===1);
   }
   const adapter=oneTurnSettlement({...runtime,
+    async resolveIdentity(){
+      assert(typeof plan.finalizedView==='function');
+      const {pinnedIdentity}=await import('./mabolla-registry.mjs');
+      const {readCatalog}=await import('./mabolla-catalog.mjs');
+      const entries=await readCatalog();
+      return pinnedIdentity(await plan.finalizedView(),entries,miner);
+    },
     async offers(){take('initial');phase='quote';return [structuredClone(pinned)];},
     async openingQuote(call){
       const second=phase==='reserved';
@@ -68,7 +75,7 @@ export function prepareOneTurn(runtime,plan,selected,reserve){
       return runtime.chain.openChannelWithOffer(p);
     }}
   },plan);
-  const chat=Object.freeze({version:'flop.chat-turn.v2',model:'qwen/qwen3-1.7b',
+  const chat=Object.freeze({version:'flop.chat-turn.v2',model:'qwen/qwen4-35b-a3b-fp8',
     messages:Object.freeze([Object.freeze({role:'user',content:'Return only the integer sum of 17 and 25.'})]),
     max_tokens:32});
   const options=Object.freeze({via:'offer',miner,model:chat.model,chat,maxTokens:chat.max_tokens,
@@ -102,7 +109,7 @@ export function oneTurnSettlement(runtime,{channel,miner,escrow,fees,approvedTot
   function receipt(turn){
     const m=turn.modelIdentity;
     assert(turn.turnIndex===0 && typeof turn.gN==='bigint' && turn.gN>0n);
-    assert(m.registryModel==='Qwen/Qwen3-1.7B' && m.registryVersion===registryVersion);
+    assert(m.registryModel==='Qwen/Qwen4-35B-A3B-FP8' && m.registryVersion===registryVersion);
     assert(m.precision===2 && hex(m.modelHash)===model && hex(m.measuredRoot)===model);
     assert(hex(m.decodePolicyHash)===policy && hex(turn.decodePolicyHash)===policy);
     return Object.freeze({channel,miner,model,root:hex(turn.runningRoot),

@@ -1,12 +1,12 @@
 // No contact based on workflow input or a directory listing alone.
-import {allowsProof,finalizedRegistryVersion} from './mabolla-registry.mjs';
+import {allowsProof,pinnedIdentity} from './mabolla-registry.mjs';
 import {checkPinnedProof} from './mabolla-proof.mjs';
 import {readFileSync} from 'node:fs';
 import {bindEndpoint} from './mabolla-endpoint.mjs';
 import {checkCandidate} from './mabolla-offers.mjs';
 const root=new URL('../.sdk019/',import.meta.url);
 const genesis='918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
-const hash='263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087';
+const hash='5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099';
 const indexerUrl='https://mailbox.testnet.flop.network';
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 function requireOk(ok,code){if(!ok)throw new Error(code);}
@@ -62,7 +62,8 @@ async function main(){
       height<burst.unwrap().acceptedAt.toBigInt()+view.consts.hwCalibration.calibrationLeaseBlocks.toBigInt(),'CALIBRATION');
     requireOk(height<row.offer.expiry,'EXPIRED');
     const approvedOrigin=process.env.REVIEWED_ORIGIN;
-    const registryVersion=await finalizedRegistryVersion(view);
+    const {readCatalog}=await import('./mabolla-catalog.mjs');
+    const {registryVersion}=await pinnedIdentity(view,await readCatalog(),miner);
     requireOk(row.offer.miner===miner,'AD_MISMATCH');
     bindEndpoint(admission,ad,row.offer,decodeAddress,approvedOrigin);
     const permitted=allowsProof(miner,approvedOrigin);

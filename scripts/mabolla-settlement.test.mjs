@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {oneTurnSettlement,prepareOneTurn} from './mabolla-settlement.mjs';
 const bytes=s=>Buffer.from(s,'hex');
-const model=bytes('263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087');
-const policy=bytes('863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f');
+const model=bytes('5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099');
+const policy=bytes('be4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b');
 const genesisHash=bytes('918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800');
 const agent='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const miner='5'.repeat(48),channelId=Buffer.alloc(32,1),finalRoot=Buffer.alloc(32,2);
@@ -22,9 +22,9 @@ for(const mode of ['ok','fee','drift','funds','coverage','payout','noQuote','byp
           minimumMinerPaid:mode==='payout'?0n:8n,refundFee:2n,refundFeeCovered:mode!=='coverage'};
       }
     },{channel:'0x'+channelId.toString('hex'),miner,escrow:9n,fees:2n,approvedTotal:11n,
-      free:20n,minimum:2n,registryVersion:'v1',persist:async x=>x,
-      catalogEntry:{id:'qwen/qwen3-1.7b',supported_parameters:['max_tokens'],'x-flop':{
-        registry_model:'Qwen/Qwen3-1.7B',registry_version:'v1',precision:2,
+      free:20n,minimum:2n,registryVersion:'1',persist:async x=>x,
+      catalogEntry:{id:'qwen/qwen4-35b-a3b-fp8',supported_parameters:['max_tokens'],'x-flop':{
+        registry_model:'Qwen/Qwen4-35B-A3B-FP8',registry_version:'1',precision:2,
         model_hash:'0x'+model.toString('hex'),decode_policy_hash:'0x'+policy.toString('hex'),
         fixed_sampling:{temperature:0,top_p:1,top_k:0}}}},{offer},async()=>{
         locks++;
@@ -59,7 +59,7 @@ for(const mode of ['ok','wrongAgent','wrongOpen','wrongTurn','wrongVersion','los
         if(mode==='timeout')throw Error('timeout');
         return {channelId:mode==='wrongChannel'?model:channelId,minerPaid:8n,burned:1n,
           cooperative:mode!=='notCooperative',aggregateGn:mode==='wrongTotal'?4n:3n,txHash:'0x'+'a'.repeat(64)};
-      }},{channel:'0x'+channelId.toString('hex'),miner,escrow:9n,fees:1n,approvedTotal:10n,registryVersion:'v1',
+      }},{channel:'0x'+channelId.toString('hex'),miner,escrow:9n,fees:1n,approvedTotal:10n,registryVersion:'1',
       persist:async record=>{
         assert.deepEqual(Object.keys(record).sort(),['channel','gn','miner','model','outputHash','root']);
         return mode==='lostRecord'?null:structuredClone(record);
@@ -68,7 +68,7 @@ for(const mode of ['ok','wrongAgent','wrongOpen','wrongTurn','wrongVersion','los
       decodePolicyHash:policy,offer:{miner,feeProfile:1,minEscrow:9n}};
     const claim={channelId,finalRoot,aggregateGn:3n,payable:9n,claimedMeasuredRoot:model};
     const receipt={turnIndex:mode==='wrongTurn'?1:0,gN:3n,runningRoot:finalRoot,hOut:Buffer.alloc(32,3),
-      decodePolicyHash:policy,modelIdentity:{registryModel:'Qwen/Qwen3-1.7B',registryVersion:mode==='wrongVersion'?'v2':'v1',
+      decodePolicyHash:policy,modelIdentity:{registryModel:'Qwen/Qwen4-35B-A3B-FP8',registryVersion:mode==='wrongVersion'?'v2':'1',
         precision:2,modelHash:model,measuredRoot:model,decodePolicyHash:policy}};
     async function run(){
       await rt.chain.openChannelWithOffer(open);

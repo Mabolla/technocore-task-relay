@@ -3,8 +3,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 const method='openChannelWithProfiledOffer';
 function fixture(extra={}) {
-  const model=Buffer.from('263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087','hex');
-  const policy=Buffer.from('863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f','hex');
+  const model=Buffer.from('5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099','hex');
+  const policy=Buffer.from('be4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b','hex');
   const offer={miner:'fixture',model_hash:model,precision:2,enclave_key:Buffer.alloc(32,2),
     min_escrow:50n,sla:{max_turns:1,max_duration:60n,reattest_every:1},
     capacity_hint:1,expiry:20n,nonce:99n,forward:null};

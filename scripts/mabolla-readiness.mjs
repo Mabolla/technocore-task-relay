@@ -47,29 +47,15 @@ if(process.argv.includes('--test')){
       freeRaw:account.data.free.toString(),reservedRaw:account.data.reserved.toString(),
       nonce:account.nonce.toString(),discoveryBeforeFeesRaw:cap.toString(),executionAllowed:false,
       missing:['channel reconciliation','signed endpoint binding','calibration and HTTPS proof','fee quote and settlement path','reviewed execution workflow']}));
-    const reg=at.query.modelRegistry;
+
     const {readCatalog,compareCatalog}=await import('./mabolla-catalog.mjs');
     const {directModelFromCatalog}=await import(new URL('node_modules/@flop-labs/sdk/dist/compute-channel/direct-catalog.js',root));
     const catalog=await readCatalog();
     console.log(JSON.stringify(await compareCatalog(catalog,at,directModelFromCatalog,Date.now())));
-    const rows=await reg.models.entries();
-    const candidates=[];
-    for(const [k,v] of rows.slice(0,32)){
-      if(!v.isSome)continue;
-      const m=v.unwrap(),hash=k.args[0].toHex();
-      if(m.status.toString()!=='Verified')continue;
-      const policies=await reg.allowedDecodePolicies(hash);
-      if(!policies.isSome||policies.unwrap().length!==1)continue;
-      const policy=policies.unwrap()[0].toHex();
-      for(const p of m.supportedPrecisions){
-        const precision=p.toString();
-        const root=await reg.measuredRoots(hash,precision);
-        if(!root.isSome)continue;
-        const measuredRoot=root.unwrap().toHex();
-        if(![hash,policy,measuredRoot].every(x=>/^0x[0-9a-f]{64}$/.test(x)&&!/^0x0+$/.test(x)))continue;
-        candidates.push({hash,precision,policy,measuredRoot,name:Buffer.from(m.modelName.toU8a(true)).toString().replace(/[^a-zA-Z0-9._/-]/g,'').slice(0,96)});
-      }
-    }
+    const {target,pinnedEntry,finalizedRegistryVersion}=await import('./mabolla-registry.mjs');
+    await finalizedRegistryVersion(at);
+    pinnedEntry(catalog);
+    const candidates=[{...target,precision:'BF16',measuredRoot:target.hash}];
     const {inspect}=await import('./mabolla-offers.mjs');
     console.log(JSON.stringify(await inspect(api,candidates,cap,await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root)))));
   }finally{await api.disconnect()}

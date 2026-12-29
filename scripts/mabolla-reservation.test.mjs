@@ -15,14 +15,14 @@ test('SDK accepts the pinned one-turn request before any wallet operation',async
   const miner='5'.repeat(48);
   const {options}=prepareOneTurn({openingQuote(){throw Error('no network');}},
     {channel:'0x'+'1'.repeat(64),miner,escrow:9n,fees:2n,approvedTotal:11n,free:20n,
-      minimum:2n,registryVersion:'v1',persist:async x=>x,
-      catalogEntry:{id:'qwen/qwen3-1.7b',supported_parameters:['max_tokens'],'x-flop':{
-        registry_model:'Qwen/Qwen3-1.7B',registry_version:'v1',precision:2,
-        model_hash:'0x263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087',
-        decode_policy_hash:'0x863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f',
+      minimum:2n,registryVersion:'1',persist:async x=>x,
+      catalogEntry:{id:'qwen/qwen4-35b-a3b-fp8',supported_parameters:['max_tokens'],'x-flop':{
+        registry_model:'Qwen/Qwen4-35B-A3B-FP8',registry_version:'1',precision:2,
+        model_hash:'0x5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099',
+        decode_policy_hash:'0xbe4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b',
         fixed_sampling:{temperature:0,top_p:1,top_k:0}}}},
     {offer:{miner,nonce:3n,minEscrow:9n,feeProfile:1,precision:2,
-      modelHash:Buffer.from('263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087','hex')}},
+      modelHash:Buffer.from('5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099','hex')}},
     async()=>{throw Error('no lock');});
   assert(encodeChatTurnEnvelope(options.chat).length>0);
 });
@@ -51,13 +51,13 @@ test('pinned SDK supports Testnet 1014058 and discovery does not request a lease
 const {offerOpenCall}=await sdk('chain');
 const {decodeAddress,encodeAddress,base58Decode}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
 const {TypeRegistry}=await import(new URL('node_modules/@polkadot/types/create/index.js',root));
-const modelHash=Buffer.from('263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087','hex');
+const modelHash=Buffer.from('5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099','hex');
 const offer={miner:'5GWuVgcoBp6C6ADhqdzbPzFF3LjPJmXonj6GjVrFZu95BQx5',modelHash,
   precision:2,enclaveKey:Buffer.alloc(32,2),minEscrow:50n,maxTurns:1,maxDuration:60n,
   reattestEvery:1,capacityHint:1,expiry:20n,nonce:99n,feeProfile:1};
 const minerSignature=Buffer.alloc(64,3);
 const call=offerOpenCall({offer,minerSignature,measuredRoot:modelHash,
-  decodePolicyHash:Buffer.from('863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f','hex'),
+  decodePolicyHash:Buffer.from('be4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b','hex'),
   agentKey:Buffer.alloc(32,1),escrow:50n,agentSignature:Buffer.alloc(64,4)});
 const plan={offer:call[1][0],minerSignature,approvedTotal:55n,feeReserve:5n};
 function simulation(mode='ok'){
@@ -188,3 +188,30 @@ for(const mode of [302,403,409,422,429,503,'lost','wrongRef','wrongMessage']){
     assert.equal(t.calls.filter(x=>x==='POST').length,2);
   });
 }
+
+test('pinned SDK resolves the exact policy and refuses expired or duplicate prices',async()=>{
+  const {target,pinnedIdentity}=await import('./mabolla-registry.mjs');
+  const some=v=>({isSome:true,unwrap:()=>v});
+  const bytes=v=>({toU8a:()=>Buffer.from(v)});
+  const view={query:{modelRegistry:{
+    models:()=>some({status:'Verified',modelName:bytes(target.name),version:bytes('1'),supportedPrecisions:['BF16']}),
+    allowedDecodePolicies:()=>some([target.hash,target.policy].map(v=>({toHex:()=>v}))),
+    measuredRoots:()=>some({toHex:()=>target.hash})
+  }}};
+  const miner='5Com6UCFzXuuLqidDUEWkjBF2vdHmy689bDWKu2YJU1NZEXb';
+  const source={miner_address:miner,gn_per_prompt_token:'7',gn_per_completion_token:'7',
+    effective_at:new Date(Date.now()-60000).toISOString(),expires_at:new Date(Date.now()+60000).toISOString()};
+  const row={id:target.slug,top_provider:{max_completion_tokens:32},supported_parameters:['max_tokens'],
+    'x-flop':{model_hash:target.hash,decode_policy_hash:target.policy,registry_model:target.name,
+      backend_model_name:target.name,registry_version:'1',precision:2,registry_precision:'BF16',
+      price_sources:[source],fixed_sampling:{temperature:0,top_p:1,top_k:0}}};
+  const resolve=()=>pinnedIdentity(view,[row],miner);
+  const identity=await resolve();
+  assert.equal('0x'+Buffer.from(identity.decodePolicyHash).toString('hex'),target.policy);
+  assert.equal('0x'+identity.measuredRoot.toString('hex'),target.hash);
+  row['x-flop'].price_sources.push(source);
+  await assert.rejects(resolve());
+  row['x-flop'].price_sources.pop();
+  source.expires_at=source.effective_at;
+  await assert.rejects(resolve());
+});

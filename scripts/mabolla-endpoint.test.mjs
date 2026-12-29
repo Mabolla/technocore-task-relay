@@ -1,9 +1,9 @@
 import {bindEndpoint} from './mabolla-endpoint.mjs';
 import assert from 'node:assert/strict';
 const endpoint='https://miner.example', account=Buffer.alloc(32,1), enclaveKey=Buffer.alloc(32,2);
-const modelHash=Buffer.from('263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087','hex');
+const modelHash=Buffer.from('5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099','hex');
 const offer={miner:'fixture',enclaveKey,modelHash,precision:2};
-const modelIdentity={...offer,registryModel:'Qwen/Qwen3-1.7B',registryVersion:'1',measuredRoot:modelHash,decodePolicyHash:Buffer.from('863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f','hex')};
+const modelIdentity={...offer,registryModel:'Qwen/Qwen4-35B-A3B-FP8',registryVersion:'1',measuredRoot:modelHash,decodePolicyHash:Buffer.from('be4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b','hex')};
 const sdk={verifyMinerEndpointAd:a=>a,verifySessionInfoProof:p=>p};
 const ad={endpoint,account,enclaveKey,issuedAtMs:Date.now()};
 const start=(a=ad,o=offer,url=endpoint)=>bindEndpoint(sdk,a,o,()=>account,url);

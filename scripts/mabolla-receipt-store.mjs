@@ -7,7 +7,7 @@ const lock='mabolla-testnet-first-inference-v1';
 const tag='mabolla-testnet-first-receipt-v1';
 const genesis='918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
-const model='0x263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087';
+const model='0x5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099';
 const sha=x=>typeof x==='string' && /^[a-f0-9]{40}$/.test(x) && !/^0+$/.test(x);
 const hash=x=>typeof x==='string' && /^0x[a-f0-9]{64}$/.test(x) && BigInt(x)>0n;
 function ensure(ok){
