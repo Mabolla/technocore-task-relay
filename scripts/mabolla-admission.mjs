@@ -4,7 +4,7 @@ import {checkPinnedProof} from './mabolla-proof.mjs';
 import {readFileSync} from 'node:fs';
 import {bindEndpoint} from './mabolla-endpoint.mjs';
 import {checkCandidate} from './mabolla-offers.mjs';
-const root=new URL('../.flop-reviewed/',import.meta.url);
+const root=new URL('../.sdk019/',import.meta.url);
 const genesis='918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const hash='263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087';
 const indexerUrl='https://mailbox.testnet.flop.network';
@@ -13,7 +13,7 @@ function requireOk(ok,code){if(!ok)throw new Error(code);}
 async function main(){
   const lock=JSON.parse(readFileSync(new URL('package-lock.json',root)));
   const pkg=lock.packages['node_modules/@flop-labs/sdk'];
-  requireOk(pkg.version==='0.16.0' && pkg.integrity==='sha512-U61dXVyXnxchYP/yvIsphH/5RAFb4Dp0kPZSyv3HYN9p77BXFp2bP3TIVur2CAQmE184T6eclpHrq779Llvupw==','PIN');
+  requireOk(pkg.version==='0.19.0' && pkg.integrity==='sha512-n88TPcZDymlGVDYJj91eyDwV2EOb2Wj9/Y7dBw7kw0qckR7we+yOlByh83PijCl7dpuIcjAC+j5OidCUhco4rA==','PIN');
   const sdkFile=file=>import(new URL('node_modules/@flop-labs/sdk/dist/'+file+'.js',root));
   const sdk=await sdkFile('index');
   const admission=await sdkFile('miner-admission');
@@ -32,6 +32,8 @@ async function main(){
     {timeoutMs:20000,expectedGenesisHash:'0x'+genesis});
   try{
     const h=await api.rpc.chain.getFinalizedHead(),at=await api.at(h);
+    const spec=at.runtimeVersion.specVersion.toNumber();
+    requireOk(sdk.SUPPORTED_SPEC_VERSIONS.includes(spec) && api.runtimeVersion.specVersion.toNumber()===spec,'CHAIN');
     const health=await api.rpc.system.health();
     requireOk(health.isSyncing.isFalse && health.peers.toNumber()>0 &&
       (await api.rpc.chain.getBlockHash(0)).toHex()==='0x'+genesis,'CHAIN');
@@ -45,6 +47,8 @@ async function main(){
     requireOk(row,'NO_OFFER');
     const {hasPendingCalibrationRecovery}=await sdkFile('compute-channel/capacity-reservation');
     const head=await api.rpc.chain.getFinalizedHead(),view=await api.at(head);
+    requireOk(view.runtimeVersion.specVersion.toNumber()===spec &&
+      api.runtimeVersion.specVersion.toNumber()===spec,'CHAIN');
     const height=(await api.rpc.chain.getHeader(head)).number.toBigInt();
     const {channelIdV1}=await sdkFile('compute-channel/transcript');
     const id=channelIdV1(Buffer.from(genesis,'hex'),decodeAddress(wallet),decodeAddress(miner),row.offer.nonce);

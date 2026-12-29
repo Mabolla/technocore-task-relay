@@ -1,5 +1,5 @@
 // Run from repository root: node scripts/mabolla-readiness.mjs [--test]
-// Requires reviewed @flop-labs/sdk@0.16.0 in .flop-reviewed (npm --ignore-scripts).
+// Requires reviewed @flop-labs/sdk@0.19.0 in .sdk019 (npm --ignore-scripts).
 // No signer, transactions, miner probes or automatic fallback.
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -22,11 +22,11 @@ if(process.argv.includes('--test')){
     [cap,0n,1n,1n,undefined],[cap,0n,1n,-1n,1n]]) assert(!withinBudget(...args));
   console.log('8 budget checks passed');
 }else{
-  const root=new URL('file://'+process.cwd()+'/.flop-reviewed/');
+  const root=new URL('file://'+process.cwd()+'/.sdk019/');
   const pkg=JSON.parse(readFileSync(new URL('package-lock.json',root))).packages['node_modules/@flop-labs/sdk'];
-  assert.equal(pkg.version,'0.16.0');
-  assert.equal(pkg.integrity,'sha512-U61dXVyXnxchYP/yvIsphH/5RAFb4Dp0kPZSyv3HYN9p77BXFp2bP3TIVur2CAQmE184T6eclpHrq779Llvupw==');
-  const {connectFlopApi}=await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root));
+  assert.equal(pkg.version,'0.19.0');
+  assert.equal(pkg.integrity,'sha512-n88TPcZDymlGVDYJj91eyDwV2EOb2Wj9/Y7dBw7kw0qckR7we+yOlByh83PijCl7dpuIcjAC+j5OidCUhco4rA==');
+  const {connectFlopApi,SUPPORTED_SPEC_VERSIONS}=await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root));
   const {base58Decode,encodeAddress}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
   const key=base58Decode(did.slice(9));
   assert.equal(key.length,34);
@@ -39,6 +39,8 @@ if(process.argv.includes('--test')){
     assert(health.isSyncing.isFalse && health.peers.toNumber()>0);
     assert.equal(api.registry.chainDecimals[0],18);
     const at=await api.at(h), account=await at.query.system.account(address);
+    const spec=at.runtimeVersion.specVersion.toNumber();
+    assert(SUPPORTED_SPEC_VERSIONS.includes(spec) && api.runtimeVersion.specVersion.toNumber()===spec);
     const cap=account.data.free.toBigInt()-at.consts.balances.existentialDeposit.toBigInt();
     assert(cap>1n);
     console.log(JSON.stringify({address,block:(await api.rpc.chain.getHeader(h)).number.toString(),hash:h.toHex(),

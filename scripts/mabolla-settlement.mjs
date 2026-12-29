@@ -1,4 +1,4 @@
-// Adapter for SDK 0.16.0. Only the SDK's verified-turn callback may supply
+// Adapter for SDK 0.19.0. Only the SDK's verified-turn callback may supply
 // evidence. This module does not verify signatures or authorize an opening.
 import assert from 'node:assert/strict';
 import {cooperativeRuntime} from './mabolla-cooperative.mjs';

@@ -4,11 +4,33 @@ import {reservedGate} from './mabolla-reservation.mjs';
 import {githubGate} from './mabolla-github-lock.mjs';
 import {guardedSessionSigner,validatePayload} from './mabolla-signer.mjs';
 import {readFileSync} from 'node:fs';
-const root=new URL('../.flop-reviewed/',import.meta.url);
+const root=new URL('../.sdk019/',import.meta.url);
 const pkg=JSON.parse(readFileSync(new URL('package-lock.json',root))).packages['node_modules/@flop-labs/sdk'];
-assert(pkg.version==='0.16.0' && pkg.integrity==='sha512-U61dXVyXnxchYP/yvIsphH/5RAFb4Dp0kPZSyv3HYN9p77BXFp2bP3TIVur2CAQmE184T6eclpHrq779Llvupw==');
+assert(pkg.version==='0.19.0' && pkg.integrity==='sha512-n88TPcZDymlGVDYJj91eyDwV2EOb2Wj9/Y7dBw7kw0qckR7we+yOlByh83PijCl7dpuIcjAC+j5OidCUhco4rA==');
 const sdk=file=>import(new URL('node_modules/@flop-labs/sdk/dist/compute-channel/'+file+'.js',root));
 const {channelIdV1}=await sdk('transcript');
+test('pinned SDK supports Testnet 1014058 and discovery does not request a lease',async t=>{
+  const {SUPPORTED_SPEC_VERSIONS,listDirectSessionOffers}=await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root));
+  assert(SUPPORTED_SPEC_VERSIONS.includes(1014058));
+  const indexerUrl='https://mailbox.testnet.flop.network';
+  const requests=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    requests.push([new URL(url),opts]);
+    return Response.json({data:[]});
+  });
+  const api={genesisHash:{toU8a:()=>Buffer.alloc(32,1)},
+    rpc:{chain:{getFinalizedHead:()=> 'fixture',getHeader:()=>({number:12})}},
+    at:()=>({query:{},consts:{computeChannel:{maxSettlementTurns:1}}})};
+  const result=await listDirectSessionOffers({api,indexerUrl,miner:encodeAddress(Buffer.alloc(32,2),42),
+    modelHash:Buffer.alloc(32,3),precision:2,maxFlop:1n});
+  assert.deepEqual(result.offers,[]);
+  assert.equal(requests.length,1);
+  const [[url,opts]]=requests;
+  assert.equal(opts.method??'GET','GET');
+  assert.equal(url.origin,indexerUrl);
+  assert.equal(url.pathname,'/api/session-offers');
+  assert.deepEqual([...url.searchParams.keys()].sort(),['limit','minExpiry','miner','model']);
+});
 const {offerOpenCall}=await sdk('chain');
 const {decodeAddress,encodeAddress,base58Decode}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
 const {TypeRegistry}=await import(new URL('node_modules/@polkadot/types/create/index.js',root));
