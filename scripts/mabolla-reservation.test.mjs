@@ -9,6 +9,18 @@ const pkg=JSON.parse(readFileSync(new URL('package-lock.json',root))).packages['
 assert(pkg.version==='0.19.0' && pkg.integrity==='sha512-n88TPcZDymlGVDYJj91eyDwV2EOb2Wj9/Y7dBw7kw0qckR7we+yOlByh83PijCl7dpuIcjAC+j5OidCUhco4rA==');
 const sdk=file=>import(new URL('node_modules/@flop-labs/sdk/dist/compute-channel/'+file+'.js',root));
 const {channelIdV1}=await sdk('transcript');
+test('SDK accepts the pinned one-turn request before any wallet operation',async()=>{
+  const {prepareOneTurn}=await import('./mabolla-settlement.mjs');
+  const {encodeChatTurnEnvelope}=await sdk('protocol');
+  const miner='5'.repeat(48);
+  const {options}=prepareOneTurn({openingQuote(){throw Error('no network');}},
+    {channel:'0x'+'1'.repeat(64),miner,escrow:9n,fees:2n,approvedTotal:11n,free:20n,
+      minimum:2n,registryVersion:'v1',persist:async x=>x},
+    {offer:{miner,nonce:3n,minEscrow:9n,feeProfile:1,precision:2,
+      modelHash:Buffer.from('263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087','hex')}},
+    async()=>{throw Error('no lock');});
+  assert(encodeChatTurnEnvelope(options.chat).length>0);
+});
 test('pinned SDK supports Testnet 1014058 and discovery does not request a lease',async t=>{
   const {SUPPORTED_SPEC_VERSIONS,listDirectSessionOffers}=await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root));
   assert(SUPPORTED_SPEC_VERSIONS.includes(1014058));

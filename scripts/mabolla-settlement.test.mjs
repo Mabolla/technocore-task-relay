@@ -1,12 +1,49 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {oneTurnSettlement} from './mabolla-settlement.mjs';
+import {oneTurnSettlement,prepareOneTurn} from './mabolla-settlement.mjs';
 const bytes=s=>Buffer.from(s,'hex');
 const model=bytes('263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087');
 const policy=bytes('863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f');
 const genesisHash=bytes('918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800');
 const agent='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const miner='5'.repeat(48),channelId=Buffer.alloc(32,1),finalRoot=Buffer.alloc(32,2);
+for(const mode of ['ok','fee','drift','funds','coverage','payout','noQuote','bypass','lockError','wrongNonce','race']){
+  test('pinned quote and reservation: '+mode,async()=>{
+    const offer={miner,nonce:3n,minEscrow:9n,feeProfile:1,precision:2,modelHash:model};
+    let opens=0,locks=0,quotes=0;
+    const method='openChannelWithProfiledOffer';
+    const args=[{miner,nonce:mode==='wrongNonce'?4n:3n,min_escrow:9n},null,null,null,null,9n,null,'Standard',1];
+    const {runtime:rt,options:opt}=prepareOneTurn({
+      agentAddress:agent,genesisHash,chain:{openChannelWithOffer(){opens++;return {channelId};}},
+      openingQuote(){
+        quotes++;
+        return {method,escrow:9n,free:mode==='funds'?10n:20n,required:12n,
+          fee:mode==='fee'?3n:mode==='drift'&&quotes===2?2n:1n,
+          minimumMinerPaid:mode==='payout'?0n:8n,refundFee:2n,refundFeeCovered:mode!=='coverage'};
+      }
+    },{channel:'0x'+channelId.toString('hex'),miner,escrow:9n,fees:2n,approvedTotal:11n,
+      free:20n,minimum:2n,registryVersion:'v1',persist:async x=>x},{offer},async()=>{
+        locks++;
+        if(mode==='lockError')throw Error('unknown lock');
+      });
+    assert.equal(opt.via,'offer');
+    assert.equal(opt.maxFlop,9n);
+    assert.equal(opt.chat.temperature,0);
+    const run=async()=>{
+      await rt.offers();
+      if(mode!=='noQuote')await rt.openingQuote([method,args]);
+      if(mode==='race')await Promise.allSettled([opt.beforeOpen(method,args),opt.beforeOpen(method,args)]);
+      else await opt.beforeOpen(method,args);
+      const q=await rt.openingQuote([method,args]);
+      if(mode!=='bypass')opt.onOpeningQuote(q);
+      await rt.chain.openChannelWithOffer({agent,offer,escrow:9n,measuredRoot:model,decodePolicyHash:policy});
+    };
+    if(mode==='ok')await run();else await assert.rejects(run);
+    assert.equal(opens,mode==='ok'?1:0);
+    assert.equal(locks,['ok','drift','bypass','lockError','race'].includes(mode)?1:0);
+    await assert.rejects(rt.offers());
+  });
+}
 for(const mode of ['ok','wrongAgent','wrongOpen','wrongTurn','wrongVersion','lostRecord','duplicate',
   'wrongRoot','wrongEscrow','wrongTotal','notCooperative','wrongChannel','timeout']){
   test('one turn: '+mode,async()=>{

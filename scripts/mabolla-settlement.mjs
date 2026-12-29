@@ -12,6 +12,74 @@ const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const model='0x263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087';
 const policy='0x863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f';
+
+// Only for an admitted, pinned runtime. No key, SDK invocation or authorization here.
+// SDK 0.19.0 passes maxFlop as the exact escrow, NOT as a total spending cap.
+export function prepareOneTurn(runtime,plan,selected,reserve){
+  const {escrow,fees,minimum,free,miner}=plan;
+  assert(typeof reserve==='function' && typeof runtime.openingQuote==='function');
+  assert(typeof free==='bigint' && typeof minimum==='bigint' && minimum>0n);
+  const pinned=structuredClone(selected), o=pinned.offer;
+  assert(o.miner===miner && miner!==wallet && o.minEscrow===escrow && !o.forward);
+  assert(o.feeProfile===1 && o.precision===2 && hex(o.modelHash)===model);
+  assert(typeof o.nonce==='bigint' && o.nonce>=0n && o.nonce<2n**64n);
+  assert(free>=minimum+escrow+fees);
+  let phase='initial', first;
+  function take(expected){
+    const old=phase;
+    phase='blocked';
+    assert(old===expected);
+  }
+  function validate(method,args){
+    assert(method==='openChannelWithProfiledOffer' && args.length===9);
+    assert(args[0].miner===miner && args[0].nonce===o.nonce && args[0].min_escrow===escrow);
+    assert(args[5]===escrow && args[7]==='Standard' && args[8]===1);
+  }
+  const adapter=oneTurnSettlement({...runtime,
+    async offers(){take('initial');phase='quote';return [structuredClone(pinned)];},
+    async openingQuote(call){
+      const second=phase==='reserved';
+      take(second?'reserved':'quote');
+      validate(...call);
+      phase='quoting';
+      const q=await runtime.openingQuote(call);
+      take('quoting');
+      validate(...call);
+      assert(q.method===call[0] && q.escrow===escrow && q.free===free);
+      assert(typeof q.fee==='bigint' && q.fee>0n && q.fee<=fees);
+      assert(typeof q.required==='bigint' && q.required>=escrow+q.fee && q.required<=free);
+      assert(typeof q.minimumMinerPaid==='bigint' && q.minimumMinerPaid>0n && q.minimumMinerPaid<=escrow);
+      assert(typeof q.refundFee==='bigint' && q.refundFee>0n && q.refundFeeCovered===true);
+      assert(free>=minimum+escrow+fees+q.refundFee);
+      if(second)assert.deepEqual(q,first);
+      else first=structuredClone(q);
+      phase=second?'confirm':'lock';
+      return q;
+    },
+    chain:{openChannelWithOffer(p){
+      take('open');
+      assert.deepEqual(structuredClone(p.offer),o);
+      return runtime.chain.openChannelWithOffer(p);
+    }}
+  },plan);
+  const chat=Object.freeze({version:'flop.chat-turn.v2',model:'qwen/qwen3-1.7b',
+    messages:Object.freeze([Object.freeze({role:'user',content:'Return only the integer sum of 17 and 25.'})]),
+    temperature:0,seed:42,max_tokens:32});
+  const options=Object.freeze({via:'offer',miner,model:chat.model,chat,maxTokens:chat.max_tokens,
+    maxFlop:escrow,onVerified:adapter.onVerified,
+    async beforeOpen(method,args){
+      take('lock');
+      validate(method,args);
+      phase='reserving';
+      await reserve(method,args);
+      take('reserving');
+      validate(method,args);
+      phase='reserved';
+    },
+    onOpeningQuote(q){take('confirm');assert.deepEqual(q,first);phase='open';}
+  });
+  return Object.freeze({runtime:adapter.runtime,options,audit:adapter.audit});
+}
 export function oneTurnSettlement(runtime,{channel,miner,escrow,fees,approvedTotal,registryVersion,persist}){
   assert(typeof channel==='string' && /^0x[0-9a-f]{64}$/.test(channel) && BigInt(channel)>0n);
   assert(typeof miner==='string' && /^[1-9A-HJ-NP-Za-km-z]{48}$/.test(miner));
