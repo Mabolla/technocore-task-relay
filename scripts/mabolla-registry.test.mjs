@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compareCatalog,checkSampling} from './mabolla-catalog.mjs';
 import {allowsProof,finalizedRegistryVersion} from './mabolla-registry.mjs';
-const hash='0x5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099';
-const policy='0xbe4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b';
+const hash='0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21';
+const policy='0x943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc';
 for(const mode of ['ok','sampling','missing','policy','root','expired','duplicate','wrongVersion']){
   test('catalog evidence only: '+mode,async()=>{
     const f={model_hash:hash,decode_policy_hash:policy,precision:2,registry_precision:'BF16',
       registry_model:'fixture',registry_version:'1',price_sources:[{miner_address:'5'.repeat(48)}],
-      fixed_sampling:{temperature:mode==='sampling'?0.7:0,top_p:1,top_k:0}};
-    const row={id:'qwen/qwen4-35b-a3b-fp8','x-flop':f,supported_parameters:['max_tokens']};
+      fixed_sampling:{temperature:mode==='sampling'?0:0.7,top_p:0.95,top_k:40}};
+    const row={id:'qwen/qwen3-4b','x-flop':f,supported_parameters:['max_tokens']};
     if(mode==='missing')delete f.fixed_sampling;
     assert.equal(checkSampling(row),!['sampling','missing'].includes(mode));
     const bytes=x=>({toU8a:()=>Buffer.from(x)});
@@ -38,7 +38,7 @@ for(const mode of ['ok','missing','status','name','precision','version','root','
     const bytes=s=>({toU8a:()=>Buffer.from(s)});
     const some=value=>({isSome:mode!=='missing',unwrap:()=>value});
     const entry={status:mode==='status'?'Pending':'Verified',
-      modelName:bytes(mode==='name'?'other':'Qwen/Qwen4-35B-A3B-FP8'),
+      modelName:bytes(mode==='name'?'other':'Qwen/Qwen3-4B'),
       supportedPrecisions:[mode==='precision'?'FP16':'BF16'],
       get:k=>k==='version'?bytes(mode==='version'?'':'1'):undefined};
     const reg={
@@ -52,11 +52,11 @@ for(const mode of ['ok','missing','status','name','precision','version','root','
   });
 }
 
-test('only a unique pinned greedy catalog entry qualifies',async()=>{
+test('only a unique pinned Qwen3 catalog entry qualifies',async()=>{
   const {target,pinnedEntry}=await import('./mabolla-registry.mjs');
   const f={registry_model:target.name,backend_model_name:target.name,registry_version:'1',
     precision:2,registry_precision:'BF16',model_hash:hash,decode_policy_hash:policy,
-    fixed_sampling:{temperature:0,top_p:1,top_k:0}};
+    fixed_sampling:{temperature:0.7,top_p:0.95,top_k:40}};
   const row={id:target.slug,'x-flop':f,supported_parameters:['max_tokens']};
   assert.equal(pinnedEntry([row]),row);
   assert.throws(()=>pinnedEntry([row,row]));

@@ -1,6 +1,6 @@
 // Read-only: never follow venue URLs, sign, or open channels.
 const origin='https://mailbox.testnet.flop.network';
-const model='0x5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099';
+const model='0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21';
 export function filterRows(rows,cap){
   if(!Array.isArray(rows)||rows.length>100)throw Error('Unexpected mailbox page');
   return rows.filter(({offer:o,onChainFacts:f})=>o?.modelHash===model&&o.precision===2&&
@@ -9,7 +9,7 @@ export function filterRows(rows,cap){
     /^[1-9][0-9]{0,38}$/.test(o.minEscrow)&&BigInt(o.minEscrow)<cap);
 }
 export async function inspect(api,candidates,cap,sdk){
-  if(!candidates.some(c=>c.hash===model&&c.precision==='BF16'&&c.policy==='0xbe4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b'&&c.measuredRoot===model))throw Error('Registry mismatch');
+  if(!candidates.some(c=>c.hash===model&&c.precision==='BF16'&&c.policy==='0x943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc'&&c.measuredRoot===model))throw Error('Registry mismatch');
   const resp=await fetch(origin+'/api/session-offers?model='+model+'&limit=100',{redirect:'error',signal:AbortSignal.timeout(12000)});
   if(!resp.ok)throw Error('Mailbox unavailable');
   let size=0,parts=[];

@@ -1,7 +1,7 @@
 import {filterRows,inspect,checkCandidate} from './mabolla-offers.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const offer={modelHash:'0x5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099',miner:'5'.repeat(48),maxTurns:1,capacityHint:1,precision:2,minEscrow:'1'};
+const offer={modelHash:'0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21',miner:'5'.repeat(48),maxTurns:1,capacityHint:1,precision:2,minEscrow:'1'};
 const check=(delta={},facts={})=>filterRows([{offer:{...offer,...delta},onChainFacts:{active:true,blacklisted:false,...facts}}],10n).length;
 assert.equal(check(),1);
 assert.equal(check({maxTurns:1024}),1);
@@ -12,7 +12,7 @@ assert.throws(()=>filterRows(Array(101),10n));
 console.log('15 mailbox filter checks passed');
 
 const candidate={hash:offer.modelHash,precision:'BF16',measuredRoot:offer.modelHash,
-  policy:'0xbe4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b'};
+  policy:'0x943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc'};
 function fixture(letter,count=10,fraud=0,venue=null){
   return {venue,offer:{...offer,miner:'5'.repeat(47)+letter,nonce:'7'},
     onChainFacts:{active:true,blacklisted:false,reliability:{

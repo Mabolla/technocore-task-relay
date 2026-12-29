@@ -19,14 +19,14 @@ export async function readCatalog(){
 export function checkSampling(entry){
   const fixed=entry?.['x-flop']?.fixed_sampling;
   return Array.isArray(entry?.supported_parameters) && entry.supported_parameters.includes('max_tokens') &&
-    fixed?.temperature===0 &&
-    fixed.top_p===1 && fixed.top_k===0;
+    fixed?.temperature===0.7 &&
+    fixed.top_p===0.95 && fixed.top_k===40;
 }
 export async function compareCatalog(entries,view,resolve,now){
   assert(Number.isSafeInteger(now) && now>0);
   const reg=view.query.modelRegistry;
   const report=[];
-  for(const slug of ['qwen/qwen3-1.7b','qwen/qwen4-35b-a3b-fp8']){
+  for(const slug of ['qwen/qwen3-1.7b','qwen/qwen3-4b']){
     const rows=entries.filter(r=>r.id===slug);
     if(rows.length!==1){report.push({slug,unique:false});continue;}
     const entry=rows[0], f=entry['x-flop'];
@@ -52,7 +52,7 @@ export async function compareCatalog(entries,view,resolve,now){
           terms.maxOutputTokens>=32)priced++;
       }catch{ /* Expired, duplicate or malformed prices do not qualify. */ }
     }
-    report.push({slug,matched,policyCount:policies.length,fixedGreedy:checkSampling(entry),priced});
+    report.push({slug,matched,policyCount:policies.length,samplingMatches:checkSampling(entry),priced});
   }
   return {report,executionAllowed:false};
 }

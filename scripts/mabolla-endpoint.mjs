@@ -12,7 +12,7 @@ export function bindEndpoint(sdk,ad,offer,decodeAddress,approvedOrigin){
   const age=Date.now()-verified.issuedAtMs;
   assert(Number.isSafeInteger(age)&&age>=0&&age<=300000);
   assert(hex(verified.account)===hex(decodeAddress(offer.miner))&&hex(verified.enclaveKey)===hex(offer.enclaveKey));
-  assert(offer.precision===2&&hex(offer.modelHash)==='5f64659375fbdf7870207a6d2839971ceee586bf79cb208f99723d0c2efdd099');
+  assert(offer.precision===2&&hex(offer.modelHash)==='f2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21');
   const challenge=randomBytes(32), started=Date.now();
   let consumed=false;
   return {challenge:Buffer.from(challenge),check(proof,registryVersion){
@@ -23,9 +23,9 @@ export function bindEndpoint(sdk,ad,offer,decodeAddress,approvedOrigin){
     const info=sdk.verifySessionInfoProof(proof,{...verified,challenge});
     assert(info);
     const m=info.modelIdentity;
-    assert(m.registryModel==='Qwen/Qwen4-35B-A3B-FP8'&&registryVersion&&m.registryVersion===registryVersion);
+    assert(m.registryModel==='Qwen/Qwen3-4B'&&registryVersion&&m.registryVersion===registryVersion);
     assert(m.precision===2&&hex(m.modelHash)===hex(offer.modelHash)&&hex(m.measuredRoot)===hex(m.modelHash));
-    assert(hex(m.decodePolicyHash)==='be4ac82bdaf9b21c8d44a499e23b6de449724461329687af0dac3660b0d76a6b');
+    assert(hex(m.decodePolicyHash)==='943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc');
     return {proofVerified:true,executionAllowed:false};
   }};
 }
