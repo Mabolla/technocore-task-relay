@@ -23,14 +23,47 @@ export async function inspect(api,candidates,cap,sdk){
     if(!f || ![f.settledCount,f.timeoutCount,f.voidedCount,f.fraudUpheld].every(n=>Number.isSafeInteger(n)&&n>=0)||f.fraudUpheld)return -1;
     return f.settledCount/(f.settledCount+f.timeoutCount+f.voidedCount+10);
   };
-  cheap.sort((a,b)=>score(b)-score(a));
+  // Venue is untrusted metadata. Disqualify conflicting reports across the page.
+  const stats=new Map(), rejected=new Set();
+  for(const row of rows){
+    const id=row.offer?.miner, facts=row.onChainFacts;
+    if(facts?.active!==true || facts.blacklisted!==false || score(row)<=0){
+      rejected.add(id);
+      continue;
+    }
+    const f=facts.reliability;
+    const key=[f.settledCount,f.timeoutCount,f.voidedCount,f.fraudUpheld].join(':');
+    if(stats.has(id)&&stats.get(id)!==key)rejected.add(id);
+    stats.set(id,key);
+  }
+  cheap.sort((a,b)=>score(b)-score(a) ||
+    (BigInt(a.offer.minEscrow)<BigInt(b.offer.minEscrow)?-1:
+     BigInt(a.offer.minEscrow)>BigInt(b.offer.minEscrow)?1:0));
   const advertised=cheap.filter(r=>r.venue!=null);
-  const miners=[...new Set([...advertised,...cheap].map(r=>r.offer.miner))].slice(0,3);
+  const miners=[...new Set(cheap.map(r=>r.offer.miner).filter(id=>!rejected.has(id)))].slice(0,3);
   const samples=[];
   for(const miner of miners){
     const result=await sdk.listDirectSessionOffers({api,indexerUrl:origin,miner,modelHash:Buffer.from(model.slice(2),'hex'),precision:2,maxFlop:cap-1n});
-    const matches=result.offers.filter(({offer:o})=>Number.isSafeInteger(o.maxTurns)&&o.maxTurns>=1&&o.minEscrow>0n&&cheap.some(r=>r.offer.miner===miner&&r.offer.nonce===String(o.nonce)&&r.offer.minEscrow===String(o.minEscrow)));
+    const matches=result.offers.filter(({offer:o})=>o.miner===miner && !o.forward &&
+      o.feeProfile===1 && o.precision===2 && o.capacityHint>0 &&
+      Buffer.from(o.modelHash).equals(Buffer.from(model.slice(2),'hex')) &&
+      Number.isSafeInteger(o.maxTurns)&&o.maxTurns>=1&&o.minEscrow>0n&&
+      cheap.some(r=>r.offer.miner===miner&&r.offer.nonce===String(o.nonce)&&r.offer.minEscrow===String(o.minEscrow)));
     samples.push({miner,block:String(result.finalizedBlock),signedMatches:matches.length,minimumEscrowRaw:matches.map(x=>x.offer.minEscrow).sort((a,b)=>a<b?-1:a>b?1:0)[0]?.toString(),reportedSettlements:cheap.find(r=>r.offer.miner===miner)?.onChainFacts?.reliability?.settledCount});
   }
   return {page:rows.length,underCapBeforeFees:cheap.length,withVenue:advertised.length,samples,executionAllowed:false};
+}
+
+// Candidate-specific read-only check. Not evidence of campaign-wide uniqueness.
+export async function checkCandidate(view,wallet,miner,nonce,id){
+  if(!(id instanceof Uint8Array) || id.length!==32 || !id.some(Boolean) ||
+    typeof nonce!=='bigint' || nonce<0n || nonce>=2n**64n || miner===wallet)throw Error('CANDIDATE');
+  const q=view.query.computeChannel;
+  const [account,used,channel]=await Promise.all([
+    view.query.system.account(wallet),q.usedOfferNonces(miner,nonce),q.channels(id)
+  ]);
+  if(account.nonce.toBigInt()!==0n || account.data.reserved.toBigInt()!==0n ||
+    account.data.frozen.toBigInt()!==0n || used.isSome!==false || channel.isSome!==false)
+    throw Error('RECONCILE');
+  return account;
 }

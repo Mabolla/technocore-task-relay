@@ -3,6 +3,7 @@ import {allowsProof,finalizedRegistryVersion} from './mabolla-registry.mjs';
 import {checkPinnedProof} from './mabolla-proof.mjs';
 import {readFileSync} from 'node:fs';
 import {bindEndpoint} from './mabolla-endpoint.mjs';
+import {checkCandidate} from './mabolla-offers.mjs';
 const root=new URL('../.flop-reviewed/',import.meta.url);
 const genesis='918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const hash='263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087';
@@ -45,6 +46,12 @@ async function main(){
     const {hasPendingCalibrationRecovery}=await sdkFile('compute-channel/capacity-reservation');
     const head=await api.rpc.chain.getFinalizedHead(),view=await api.at(head);
     const height=(await api.rpc.chain.getHeader(head)).number.toBigInt();
+    const {channelIdV1}=await sdkFile('compute-channel/transcript');
+    const id=channelIdV1(Buffer.from(genesis,'hex'),decodeAddress(wallet),decodeAddress(miner),row.offer.nonce);
+    const latest=await checkCandidate(view,wallet,miner,row.offer.nonce,id);
+    requireOk(latest.data.free.toBigInt()===account.data.free.toBigInt() &&
+      latest.nonce.toBigInt()===account.nonce.toBigInt() &&
+      latest.data.free.toBigInt()>row.offer.minEscrow+view.consts.balances.existentialDeposit.toBigInt(),'BALANCE');
     const calibration=view.query.hwCalibration;
     const burst=await calibration.benchmarkBurstCaps(miner);
     requireOk(burst.isSome && !await hasPendingCalibrationRecovery(calibration,miner) &&
