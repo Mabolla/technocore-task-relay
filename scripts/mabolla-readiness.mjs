@@ -48,6 +48,10 @@ if(process.argv.includes('--test')){
       nonce:account.nonce.toString(),discoveryBeforeFeesRaw:cap.toString(),executionAllowed:false,
       missing:['channel reconciliation','signed endpoint binding','calibration and HTTPS proof','fee quote and settlement path','reviewed execution workflow']}));
     const reg=at.query.modelRegistry;
+    const {readCatalog,compareCatalog}=await import('./mabolla-catalog.mjs');
+    const {directModelFromCatalog}=await import(new URL('node_modules/@flop-labs/sdk/dist/compute-channel/direct-catalog.js',root));
+    const catalog=await readCatalog();
+    console.log(JSON.stringify(await compareCatalog(catalog,at,directModelFromCatalog,Date.now())));
     const rows=await reg.models.entries();
     const candidates=[];
     for(const [k,v] of rows.slice(0,32)){

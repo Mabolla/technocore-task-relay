@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {cooperativeRuntime} from './mabolla-cooperative.mjs';
 import {auditClose} from './mabolla-close.mjs';
+import {checkSampling} from './mabolla-catalog.mjs';
 
 function hex(bytes){
   assert(bytes instanceof Uint8Array && bytes.length===32 && bytes.some(Boolean));
@@ -16,6 +17,11 @@ const policy='0x863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f
 // Only for an admitted, pinned runtime. No key, SDK invocation or authorization here.
 // SDK 0.19.0 passes maxFlop as the exact escrow, NOT as a total spending cap.
 export function prepareOneTurn(runtime,plan,selected,reserve){
+  const entry=plan.catalogEntry, f=entry?.['x-flop'];
+  assert(entry?.id==='qwen/qwen3-1.7b' && checkSampling(entry) &&
+    f.registry_model==='Qwen/Qwen3-1.7B' && f.registry_version===plan.registryVersion &&
+    f.precision===2 && f.model_hash===model && f.decode_policy_hash===policy,
+    'No matching fixed greedy profile; do not open');
   const {escrow,fees,minimum,free,miner}=plan;
   assert(typeof reserve==='function' && typeof runtime.openingQuote==='function');
   assert(typeof free==='bigint' && typeof minimum==='bigint' && minimum>0n);
@@ -64,7 +70,7 @@ export function prepareOneTurn(runtime,plan,selected,reserve){
   },plan);
   const chat=Object.freeze({version:'flop.chat-turn.v2',model:'qwen/qwen3-1.7b',
     messages:Object.freeze([Object.freeze({role:'user',content:'Return only the integer sum of 17 and 25.'})]),
-    temperature:0,seed:42,max_tokens:32});
+    max_tokens:32});
   const options=Object.freeze({via:'offer',miner,model:chat.model,chat,maxTokens:chat.max_tokens,
     maxFlop:escrow,onVerified:adapter.onVerified,
     async beforeOpen(method,args){

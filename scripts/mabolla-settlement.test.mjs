@@ -22,13 +22,17 @@ for(const mode of ['ok','fee','drift','funds','coverage','payout','noQuote','byp
           minimumMinerPaid:mode==='payout'?0n:8n,refundFee:2n,refundFeeCovered:mode!=='coverage'};
       }
     },{channel:'0x'+channelId.toString('hex'),miner,escrow:9n,fees:2n,approvedTotal:11n,
-      free:20n,minimum:2n,registryVersion:'v1',persist:async x=>x},{offer},async()=>{
+      free:20n,minimum:2n,registryVersion:'v1',persist:async x=>x,
+      catalogEntry:{id:'qwen/qwen3-1.7b',supported_parameters:['max_tokens'],'x-flop':{
+        registry_model:'Qwen/Qwen3-1.7B',registry_version:'v1',precision:2,
+        model_hash:'0x'+model.toString('hex'),decode_policy_hash:'0x'+policy.toString('hex'),
+        fixed_sampling:{temperature:0,top_p:1,top_k:0}}}},{offer},async()=>{
         locks++;
         if(mode==='lockError')throw Error('unknown lock');
       });
     assert.equal(opt.via,'offer');
     assert.equal(opt.maxFlop,9n);
-    assert.equal(opt.chat.temperature,0);
+    assert(!('temperature' in opt.chat) && !('seed' in opt.chat));
     const run=async()=>{
       await rt.offers();
       if(mode!=='noQuote')await rt.openingQuote([method,args]);

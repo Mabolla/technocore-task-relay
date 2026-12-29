@@ -15,7 +15,12 @@ test('SDK accepts the pinned one-turn request before any wallet operation',async
   const miner='5'.repeat(48);
   const {options}=prepareOneTurn({openingQuote(){throw Error('no network');}},
     {channel:'0x'+'1'.repeat(64),miner,escrow:9n,fees:2n,approvedTotal:11n,free:20n,
-      minimum:2n,registryVersion:'v1',persist:async x=>x},
+      minimum:2n,registryVersion:'v1',persist:async x=>x,
+      catalogEntry:{id:'qwen/qwen3-1.7b',supported_parameters:['max_tokens'],'x-flop':{
+        registry_model:'Qwen/Qwen3-1.7B',registry_version:'v1',precision:2,
+        model_hash:'0x263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087',
+        decode_policy_hash:'0x863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f',
+        fixed_sampling:{temperature:0,top_p:1,top_k:0}}}},
     {offer:{miner,nonce:3n,minEscrow:9n,feeProfile:1,precision:2,
       modelHash:Buffer.from('263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087','hex')}},
     async()=>{throw Error('no lock');});
