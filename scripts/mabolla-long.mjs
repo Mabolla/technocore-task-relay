@@ -2,6 +2,7 @@
 // Only an admitted, pinned runtime and an existing durable journal may be injected.
 // The journal must persist verified turns before ACK, not export raw SDK state.
 import {isDeepStrictEqual} from 'node:util';
+import {pinnedMinerFetch} from './mabolla-transport.mjs';
 import {checkCandidate} from './mabolla-offers.mjs';
 import {readCatalog} from './mabolla-catalog.mjs';
 import {allowsProof,pinnedIdentity} from './mabolla-registry.mjs';
@@ -149,12 +150,12 @@ export function journalBoundOpening(sender,journal,channel,escrow,persistOpening
 
 export async function runAdmittedSession(plan,deps){
   const {miner,origin,fees,approvedTotal,selected,channel,modelIdentity}=plan;
-  const {api,runtime,journal}=deps;
+  const {api,journal}=deps;
   const row=structuredClone(selected),o=row.offer,escrow=o.minEscrow;
   requireOk(allowsProof(miner,origin) && miner!==wallet && miner===o.miner &&
     deps.env.GITHUB_REF==='refs/heads/main' && deps.env.GITHUB_RUN_ATTEMPT==='1' &&
     deps.env.GITHUB_SHA===deps.reviewedSha && api.genesisHash.toHex()===genesis &&
-    hex(runtime.genesisHash)===genesis && journal.owner===wallet && journal.genesis===genesis);
+    hex(api.genesisHash.toU8a())===genesis && journal.owner===wallet && journal.genesis===genesis);
   requireOk(o.feeProfile===1 && !o.forward && o.precision===2 && o.maxTurns>=12 &&
     hex(o.modelHash)===model && hex(modelIdentity.modelHash)===model &&
     hex(modelIdentity.measuredRoot)===model && hex(modelIdentity.decodePolicyHash)===policy &&
@@ -163,7 +164,7 @@ export async function runAdmittedSession(plan,deps){
     typeof escrow==='bigint' && escrow>0n && escrow<=maxEscrow &&
     escrow+fees<=approvedTotal && plan.offer.min_escrow===escrow &&
     plan.offer.nonce===o.nonce && plan.offer.miner===miner &&
-    hex(deps.channelIdV1(runtime.genesisHash,deps.decodeAddress(wallet),deps.decodeAddress(miner),o.nonce))===channel);
+    hex(deps.channelIdV1(api.genesisHash.toU8a(),deps.decodeAddress(wallet),deps.decodeAddress(miner),o.nonce))===channel);
   const {FlopChainSubmitter,SPEND_ERA_PERIOD}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/flop-submitter.js');
   const {LongSession}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/long-session.js');
   const {toExtrinsicSessionOffer}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/offers.js');
@@ -207,12 +208,18 @@ export async function runAdmittedSession(plan,deps){
     await guard.beforeOpen(name,args);
   },
     submitter:journalBoundOpening(new FlopChainSubmitter(api,guard.signer,true),journal,channel,escrow,guard.persistOpening)});
+  const {createLongSessionRuntime}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/long-session-chain.js');
+  const liveRuntime=await createLongSessionRuntime({api,endpoint:origin,miner,
+    expectedOfferEnclaveKey:o.enclaveKey,turnTimeoutSeconds:120,
+    fetchImpl:pinnedMinerFetch(origin,proof.ip,o.enclaveKey)});
+  requireOk(hex(liveRuntime.genesisHash)===genesis);
+  const runtime=Object.freeze({...liveRuntime,offers:async()=>[structuredClone(row)],requestOffer:undefined,unconsented:null});
   const windowMs=o.maxDuration*runtime.blockMs;
   requireOk(windowMs>120000n && windowMs<=10800000n && windowMs%1000n===0n);
   const seconds=Number(windowMs/1000n);
   const session=await LongSession.open({
     api,miner,endpoint:origin,modelIdentity,journal,submitter:purchase.submitter,
-    runtime:{...runtime,offers:async()=>[structuredClone(row)],requestOffer:undefined},
+    runtime,
     beforeSpend:purchase.beforeSpend,windowSeconds:seconds,maxLockSeconds:seconds,
     maxTurns:12,turnTimeoutSeconds:120,worstCaseTurnGn:deps.worstCaseTurnGn,
     minChannelPlanck:escrow,maxChannelPlanck:escrow,budgetPlanck:escrow,topUpPlanck:'required'

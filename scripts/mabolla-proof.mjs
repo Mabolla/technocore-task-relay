@@ -25,7 +25,8 @@ export async function checkPinnedProof({sdk,ad,offer,decodeAddress,approvedOrigi
     const req=https.request({
       hostname:ip,port:443,servername:pin.host,agent:false,rejectUnauthorized:true,
       minVersion:'TLSv1.2',method:'POST',path:'/session/info-proof',signal,
-      headers:{host:pin.host,'content-type':'application/json','content-length':Buffer.byteLength(body)}
+      headers:{host:pin.host,'content-type':'application/json','content-length':Buffer.byteLength(body),
+        'x-flop-session-key':'0x'+Buffer.from(offer.enclaveKey).toString('hex')}
     });
     function stop(){
       reject(Error('Pinned proof request failed'));
