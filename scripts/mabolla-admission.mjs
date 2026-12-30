@@ -1,6 +1,6 @@
-import {candidate,operatorAd} from './mabolla-directory.mjs';
+import {discover} from './mabolla-directory.mjs';
 // No contact based on workflow input or a directory listing alone.
-import {allowsProof,pinnedIdentity} from './mabolla-registry.mjs';
+import {allowsProof,pinnedIdentity,pinnedEntry} from './mabolla-registry.mjs';
 import {checkPinnedProof} from './mabolla-proof.mjs';
 import {readFileSync} from 'node:fs';
 import {bindEndpoint} from './mabolla-endpoint.mjs';
@@ -21,13 +21,6 @@ async function main(){
   const admission=await sdkFile('miner-admission');
   const {decodeAddress,encodeAddress}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
   await sdk.computeChannel.ready();
-  const ad=await operatorAd({admission,encodeAddress});
-  const signed=admission.verifyMinerEndpointAd(ad,Buffer.from(genesis,'hex'));
-  requireOk(signed && signed.endpoint===candidate.origin,'AD_MISMATCH');
-  const age=Date.now()-signed.issuedAtMs;
-  requireOk(age>=0 && age<300000,'STALE');
-  const miner=encodeAddress(signed.account,42);
-  requireOk(miner!==wallet && miner===candidate.miner,'AD_MISMATCH');
   const api=await sdk.connectFlopApi('wss://testnet.flop.network',undefined,
     {timeoutMs:20000,expectedGenesisHash:'0x'+genesis});
   try{
@@ -40,11 +33,15 @@ async function main(){
     const account=await at.query.system.account(wallet);
     const cap=account.data.free.toBigInt()-at.consts.balances.existentialDeposit.toBigInt();
     requireOk(account.data.reserved.toBigInt()===0n && cap>1n,'BALANCE');
-    const listing=await sdk.listDirectSessionOffers({api,indexerUrl,miner,
-      modelHash:Buffer.from(hash,'hex'),precision:2,maxFlop:cap-1n<maxEscrow?cap-1n:maxEscrow});
-    const row=listing.offers.find(({offer:o})=>!o.forward && o.feeProfile===1 && o.capacityHint>0 &&
-      o.maxTurns>=12 && o.minEscrow<=maxEscrow && o.minEscrow>0n && o.minEscrow<cap && Buffer.from(o.enclaveKey).equals(signed.enclaveKey));
-    requireOk(row,'NO_OFFER');
+    const {readCatalog}=await import('./mabolla-catalog.mjs');
+    const prices=pinnedEntry(await readCatalog())['x-flop'].price_sources;
+    const limit=cap-1n<maxEscrow?cap-1n:maxEscrow;
+    const {stats,selected}=await discover({admission,encodeAddress,prices,allowsProof,wallet,
+      model:hash,maxEscrow:limit,lookup:miner=>sdk.listDirectSessionOffers({api,indexerUrl,miner,
+        modelHash:Buffer.from(hash,'hex'),precision:2,maxFlop:limit})});
+    console.log(JSON.stringify({discovery:stats,executionAllowed:false}));
+    requireOk(selected,'NO_APPROVED_MATCH');
+    const {miner,origin:approvedOrigin,ad,row}=selected;
     const {hasPendingCalibrationRecovery}=await sdkFile('compute-channel/capacity-reservation');
     const head=await api.rpc.chain.getFinalizedHead(),view=await api.at(head);
     requireOk(view.runtimeVersion.specVersion.toNumber()===spec &&
@@ -64,8 +61,6 @@ async function main(){
     requireOk(burst.isSome && !await hasPendingCalibrationRecovery(calibration,miner) &&
       height<burst.unwrap().acceptedAt.toBigInt()+view.consts.hwCalibration.calibrationLeaseBlocks.toBigInt(),'CALIBRATION');
     requireOk(height<row.offer.expiry,'EXPIRED');
-    const approvedOrigin=candidate.origin;
-    const {readCatalog}=await import('./mabolla-catalog.mjs');
     const {registryVersion}=await pinnedIdentity(view,await readCatalog(),miner);
     requireOk(row.offer.miner===miner,'AD_MISMATCH');
     bindEndpoint(admission,ad,row.offer,decodeAddress,approvedOrigin);
@@ -82,7 +77,7 @@ async function main(){
   }finally{await api.disconnect();}
 }
 main().catch(e=>{
-  const known=['NO_VERIFIED_AD','UNAPPROVED_ORIGIN','NO_PROOF','RECONCILE','PIN','NO_AD','AD_MISMATCH','SELF','STALE','CHAIN','BALANCE','NO_OFFER','CALIBRATION','EXPIRED'];
+  const known=['NO_APPROVED_MATCH','NO_VERIFIED_AD','UNAPPROVED_ORIGIN','NO_PROOF','RECONCILE','PIN','NO_AD','AD_MISMATCH','SELF','STALE','CHAIN','BALANCE','NO_OFFER','CALIBRATION','EXPIRED'];
   console.error('Admission blocked:',known.includes(e?.message)?e.message:'INVALID_OR_UNAVAILABLE');
   process.exitCode=1;
 });
