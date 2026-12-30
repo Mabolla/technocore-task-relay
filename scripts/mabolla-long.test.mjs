@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {openingBudget,onePurchase,runAdmittedSession} from './mabolla-long.mjs';
+import {matchRenewedOffer,openingBudget,onePurchase,runAdmittedSession} from './mabolla-long.mjs';
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const escrow=2000000000000000000n;
 const method='openChannelWithProfiledOffer';
@@ -75,4 +75,16 @@ test('public opening quote checks pending state, fee reserve and account floor',
   assert.equal((await run()).fee,5n);
   for(const bad of [{fee:0n},{fee:6n},{fee:1n,free:escrow+5n},{pending:1n},{active:1n},
     {used:true},{opened:true},{height:21n},{same:false}])await assert.rejects(run(bad));
+});
+
+test('exact renewal only: no repricing, nonce substitution, duplicate or expired offer',()=>{
+  const offer={miner:'fixture',nonce:8n,minEscrow:escrow,expiry:30n,maxTurns:12};
+  const selected={offer};
+  const page={indexerUrl:'https://mailbox.testnet.flop.network',finalizedHash:'0x'+'12'.repeat(32),
+    finalizedBlock:29n,offers:[structuredClone(selected)]};
+  matchRenewedOffer(page,selected);
+  for(const patch of [{finalizedBlock:30n},{indexerUrl:'other'},{offers:[]},{offers:[selected,selected]}])
+    assert.throws(()=>matchRenewedOffer({...page,...patch},selected));
+  for(const delta of [{miner:'other'},{nonce:9n},{minEscrow:escrow-1n},{maxTurns:13}])
+    assert.throws(()=>matchRenewedOffer({...page,offers:[{offer:{...offer,...delta}}]},selected));
 });

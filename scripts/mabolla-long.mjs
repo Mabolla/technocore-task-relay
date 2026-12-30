@@ -3,7 +3,8 @@
 // The journal must persist verified turns before ACK, not export raw SDK state.
 import {isDeepStrictEqual} from 'node:util';
 import {checkCandidate} from './mabolla-offers.mjs';
-import {allowsProof} from './mabolla-registry.mjs';
+import {readCatalog} from './mabolla-catalog.mjs';
+import {allowsProof,pinnedIdentity} from './mabolla-registry.mjs';
 import {guardedSessionSigner} from './mabolla-signer.mjs';
 import {checkPinnedProof} from './mabolla-proof.mjs';
 import {auditFinalizedChannel} from './mabolla-close.mjs';
@@ -77,6 +78,34 @@ export async function openingBudget(api,call,{miner,nonce,channel,expiry,escrow,
   return {accountNonce:0n,height,free,minimum,reserved:0n,fee};
 }
 
+const mailbox='https://mailbox.testnet.flop.network';
+export function matchRenewedOffer(page,selected){
+  const o=selected.offer;
+  requireOk(page.indexerUrl===mailbox && /^0x[0-9a-f]{64}$/.test(page.finalizedHash) &&
+    typeof page.finalizedBlock==='bigint' && page.finalizedBlock>0n && page.finalizedBlock<o.expiry &&
+    Array.isArray(page.offers) && page.offers.length<=100);
+  const same=page.offers.filter(r=>r.offer.miner===o.miner && r.offer.nonce===o.nonce);
+  requireOk(same.length===1 && isDeepStrictEqual(structuredClone(same[0]),selected));
+}
+
+async function renewTerms(api,row,identity){
+  const {listDirectSessionOffers}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/index.js');
+  const {hasPendingCalibrationRecovery}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/capacity-reservation.js');
+  const {miner,minEscrow}=row.offer;
+  const [page,entries]=await Promise.all([listDirectSessionOffers({api,indexerUrl:mailbox,miner,
+    modelHash:Buffer.from(model.slice(2),'hex'),precision:2,maxFlop:minEscrow}),readCatalog()]);
+  matchRenewedOffer(page,row);
+  const view=await api.at(page.finalizedHash),cal=view.query.hwCalibration;
+  const [hash,burst,pending,current]=await Promise.all([
+    api.rpc.chain.getBlockHash(page.finalizedBlock.toString()),cal.benchmarkBurstCaps(miner),
+    hasPendingCalibrationRecovery(cal,miner),pinnedIdentity(view,entries,miner)]);
+  requireOk(hash.toHex()===page.finalizedHash && view.runtimeVersion.specVersion.eq(api.runtimeVersion.specVersion) &&
+    pending===false && burst.isSome && isDeepStrictEqual(structuredClone(current),structuredClone(identity)));
+  const accepted=burst.unwrap().acceptedAt.toBigInt();
+  requireOk(accepted<=page.finalizedBlock);
+  return {height:page.finalizedBlock,until:accepted+view.consts.hwCalibration.calibrationLeaseBlocks.toBigInt()};
+}
+
 export async function runAdmittedSession(plan,deps){
   const {miner,origin,fees,approvedTotal,selected,channel,modelIdentity}=plan;
   const {api,runtime,journal,LongSession}=deps;
@@ -101,10 +130,17 @@ export async function runAdmittedSession(plan,deps){
   requireOk(proof.proofVerified===true && proof.validUntilMs>Date.now());
   let call;
   const budget=()=>openingBudget(api,call,{miner,nonce:o.nonce,channel,expiry:o.expiry,escrow,fees,approvedTotal});
+  async function revalidate(){
+    const lease=await renewTerms(api,row,modelIdentity);
+    const [quote,fresh]=await Promise.all([budget(),challenge(proof.ip)]);
+    requireOk(quote.height>=lease.height && quote.height<lease.until &&
+      fresh.proofVerified===true && fresh.ip===proof.ip && fresh.validUntilMs>Date.now());
+    return [quote,fresh];
+  }
   const guard=guardedSessionSigner({...plan,feeReserve:fees,minerSignature:row.minerSignature},{
     ...deps,refresh:async record=>{
       requireOk(record.channel===channel && record.miner===miner && record.offerNonce===String(o.nonce));
-      const [state,quote,fresh]=await Promise.all([deps.refresh(record),budget(),challenge(proof.ip)]);
+      const [state,[quote,fresh]]=await Promise.all([deps.refresh(record),revalidate()]);
       requireOk(fresh.proofVerified===true && fresh.ip===proof.ip && state.freshProof===true &&
         Number.isSafeInteger(state.proofValidUntilMs));
       const proofValidUntilMs=Math.min(state.proofValidUntilMs,fresh.validUntilMs);
@@ -118,7 +154,7 @@ export async function runAdmittedSession(plan,deps){
   const purchase=onePurchase({escrow,offer:plan.offer,async beforeOpen(name,args){
     const frozen=structuredClone(args);
     call=api.tx.computeChannel.openChannelWithProfiledOffer(...frozen);
-    const [,beforeLock]=await Promise.all([budget(),challenge(proof.ip)]);
+    const [,beforeLock]=await revalidate();
     requireOk(beforeLock.proofVerified===true && beforeLock.ip===proof.ip &&
       beforeLock.validUntilMs>Date.now() && isDeepStrictEqual(frozen,structuredClone(args)));
     await guard.beforeOpen(name,args);
