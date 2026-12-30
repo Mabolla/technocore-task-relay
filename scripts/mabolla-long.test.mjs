@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {onePurchase,runAdmittedSession} from './mabolla-long.mjs';
+const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
+const escrow=1150000000000000000n;
+const method='openChannelWithProfiledOffer';
+function setup(delta={}){
+  const offer={min_escrow:escrow,forward:null,nonce:8n,sla:{max_turns:12}};
+  const args=[structuredClone(offer),null,null,null,null,escrow,null,'Standard',1];
+  const calls=[];
+  const g=onePurchase({offer,escrow,beforeOpen:async()=>calls.push('reserve'),
+    submitter:{payer:wallet,waitsForFinality:true,async prepare(){
+      calls.push('prepare');
+      return {signer:wallet,accountNonce:0n,send:()=>calls.push('send')};
+    }},...delta});
+  const preview=()=>g.preview({amount:escrow,method,args});
+  const prepare=()=>g.submitter.prepare('computeChannel',method,args);
+  return {g,preview,prepare,args,calls};
+}
+test('one profiled opening at the inclusive limit; no resend',async()=>{
+  const {g,preview,prepare,calls}=setup();
+  preview();g.beforeSpend('open');
+  const p=await prepare();
+  p.send();assert.equal(g.sent(),true);
+  assert.throws(()=>p.send());
+  assert.throws(()=>g.beforeSpend('open'));
+  assert.deepEqual(calls,['reserve','prepare','send']);
+});
+test('ceiling and preview fail before a reservation',()=>{
+  assert.throws(()=>setup({escrow:escrow+1n}));
+  const {g,args,calls}=setup();
+  assert.throws(()=>g.preview({amount:escrow,method:'openChannel',args}));
+  assert.deepEqual(calls,[]);
+});
+for(const name of ['openChannel','openChannelWithOffer','forceOpen','topUpEscrow','timeout','settle']){
+  test('reject actual '+name+' after valid preview',async()=>{
+    const {g,preview,prepare,args,calls}=setup();
+    preview();g.beforeSpend('open');
+    await assert.rejects(g.submitter.prepare('computeChannel',name,args));
+    await assert.rejects(prepare());
+    assert.deepEqual(calls,[]);
+  });
+}
+test('no rollover, changed nonce, top-up or second preparation',async()=>{
+  const a=setup();a.preview();assert.throws(()=>a.g.beforeSpend('topUp'));
+  const b=setup();b.preview();b.g.beforeSpend('open');b.args[0].nonce++;
+  await assert.rejects(b.prepare());assert.deepEqual(b.calls,[]);
+  const c=setup();c.preview();c.g.beforeSpend('open');
+  const first=c.prepare();await assert.rejects(c.prepare());await assert.rejects(first);
+  assert.deepEqual(c.calls,['reserve']);
+});
+test('missing origin approval cannot even construct a submitter',async()=>{
+  let touched=false;
+  await assert.rejects(runAdmittedSession({selected:{offer:{}},miner:wallet,
+    origin:'https://example.invalid'},{makeSubmitter(){touched=true;}}),/blocked/);
+  assert.equal(touched,false);
+});

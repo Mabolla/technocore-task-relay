@@ -1,4 +1,4 @@
-name: Mabolla one-turn tests and optional read-only ad check
+name: Mabolla session tests and optional read-only ad check
 on:
   workflow_dispatch:
     inputs:
@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node --check scripts/mabolla-admission.mjs
-      - run: node --test scripts/mabolla-{registry,dns,proof,endpoint,gate,cooperative,offers,close,settlement,receipt-store}.test.mjs
+      - run: node --test scripts/mabolla-{long,registry,dns,proof,endpoint,gate,cooperative,offers,close,settlement,receipt-store}.test.mjs
         shell: bash
       - run: node scripts/mabolla-readiness.mjs --test
       - name: Install pinned SDK without lifecycle scripts for fixture tests

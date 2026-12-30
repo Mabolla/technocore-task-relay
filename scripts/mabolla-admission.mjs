@@ -3,6 +3,7 @@ import {allowsProof,pinnedIdentity} from './mabolla-registry.mjs';
 import {checkPinnedProof} from './mabolla-proof.mjs';
 import {readFileSync} from 'node:fs';
 import {bindEndpoint} from './mabolla-endpoint.mjs';
+import {maxEscrow} from './mabolla-long.mjs';
 import {checkCandidate} from './mabolla-offers.mjs';
 const root=new URL('../.sdk019/',import.meta.url);
 const genesis='918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
@@ -41,9 +42,9 @@ async function main(){
     const cap=account.data.free.toBigInt()-at.consts.balances.existentialDeposit.toBigInt();
     requireOk(account.data.reserved.toBigInt()===0n && cap>1n,'BALANCE');
     const listing=await sdk.listDirectSessionOffers({api,indexerUrl,miner,
-      modelHash:Buffer.from(hash,'hex'),precision:2,maxFlop:cap-1n});
+      modelHash:Buffer.from(hash,'hex'),precision:2,maxFlop:cap-1n<maxEscrow?cap-1n:maxEscrow});
     const row=listing.offers.find(({offer:o})=>!o.forward && o.feeProfile===1 && o.capacityHint>0 &&
-      o.maxTurns>=1 && o.minEscrow>0n && o.minEscrow<cap && Buffer.from(o.enclaveKey).equals(signed.enclaveKey));
+      o.maxTurns>=12 && o.minEscrow<=maxEscrow && o.minEscrow>0n && o.minEscrow<cap && Buffer.from(o.enclaveKey).equals(signed.enclaveKey));
     requireOk(row,'NO_OFFER');
     const {hasPendingCalibrationRecovery}=await sdkFile('compute-channel/capacity-reservation');
     const head=await api.rpc.chain.getFinalizedHead(),view=await api.at(head);
@@ -56,6 +57,9 @@ async function main(){
     requireOk(latest.data.free.toBigInt()===account.data.free.toBigInt() &&
       latest.nonce.toBigInt()===account.nonce.toBigInt() &&
       latest.data.free.toBigInt()>row.offer.minEscrow+view.consts.balances.existentialDeposit.toBigInt(),'BALANCE');
+    const [pending,active]=await Promise.all([api.rpc.system.accountNextIndex(wallet),
+      view.query.computeChannel.activeReservationCount(wallet)]);
+    requireOk(pending.toBigInt()===0n && active.toBigInt()===0n,'RECONCILE');
     const calibration=view.query.hwCalibration;
     const burst=await calibration.benchmarkBurstCaps(miner);
     requireOk(burst.isSome && !await hasPendingCalibrationRecovery(calibration,miner) &&
@@ -75,7 +79,7 @@ async function main(){
   }finally{await api.disconnect();}
 }
 main().catch(e=>{
-  const known=['PIN','NO_AD','AD_MISMATCH','SELF','STALE','CHAIN','BALANCE','NO_OFFER','CALIBRATION','EXPIRED'];
+  const known=['RECONCILE','PIN','NO_AD','AD_MISMATCH','SELF','STALE','CHAIN','BALANCE','NO_OFFER','CALIBRATION','EXPIRED'];
   console.error('Admission blocked:',known.includes(e?.message)?e.message:'INVALID_OR_UNAVAILABLE');
   process.exitCode=1;
 });
