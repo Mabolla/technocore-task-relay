@@ -94,7 +94,7 @@ test('SDK send requires one matching pending opening and finalized hash; never r
   const channel='0x'+'12'.repeat(32),txHash='0x'+'34'.repeat(32),blockHash='0x'+'56'.repeat(32);
   const row={genesis,channel,txHash,signer:wallet,owner:wallet,kind:'open',status:'pending',
     accountNonce:'0',amount:String(escrow),eraBirth:'100',eraPeriod:'64'};
-  for(const mode of ['ok','prior','missing','duplicate','status','amount','txHash','channel','eraBirth','uncertain','wrongResult','noBlock']){
+  for(const mode of ['ok','prior','missing','duplicate','status','amount','txHash','channel','eraBirth','uncertain','wrongResult','noBlock','saveError','wrongSaved','changed']){
     const entries=mode==='prior'?[row]:[];
     let sent=0;
     const sender={payer:wallet,waitsForFinality:true,prepare:async()=>({
@@ -104,7 +104,11 @@ test('SDK send requires one matching pending opening and finalized hash; never r
         return {txHash:mode==='wrongResult'?channel:txHash,blockHash:mode==='noBlock'?undefined:blockHash,events:[]};
       }
     })};
-    const bound=journalBoundOpening(sender,{owner:wallet,genesis,state:()=>({entries})},channel,escrow);
+    const bound=journalBoundOpening(sender,{owner:wallet,genesis,state:()=>({entries})},channel,escrow,async entry=>{
+      if(mode==='saveError')throw Error('unknown');
+      if(mode==='changed')entries[0].status='ambiguous';
+      return mode==='wrongSaved'?channel:entry.txHash;
+    });
     const prepare=()=>bound.prepare('computeChannel',method,{5:escrow});
     if(mode==='prior'){await assert.rejects(prepare());continue;}
     const p=await prepare();
@@ -115,5 +119,32 @@ test('SDK send requires one matching pending opening and finalized hash; never r
     else await assert.rejects(p.send());
     await assert.rejects(p.send());
     assert.equal(sent,['ok','wrongResult','noBlock','uncertain'].includes(mode)?1:0);
+  }
+});
+
+import {saveOpening} from './mabolla-github-lock.mjs';
+test('opening checkpoint: creation, readback, reservation drift and minimal metadata',async()=>{
+  const commit='1'.repeat(40),lock='2'.repeat(40),id='3'.repeat(40);
+  const entry={txHash:'0x'+'ab'.repeat(32),accountNonce:'0',eraBirth:'44',eraPeriod:'64',extra:'omit'};
+  for(const mode of ['ok','conflict','ref','object','drift']){
+    let object,pointer,checks=0,writes=0;
+    const exchange=async(path,body)=>{
+      if(body)writes++;
+      if(path==='tags'){
+        assert.deepEqual(Object.keys(JSON.parse(body.message)),['lockId','txHash','accountNonce','eraBirth','eraPeriod']);
+        return object={...body,sha:id,object:{type:'commit',sha:commit}};
+      }
+      if(path==='refs'){
+        if(mode==='conflict')throw Error('exists');
+        return pointer={ref:body.ref,object:{type:'tag',sha:id}};
+      }
+      if(path==='tags/'+id)return mode==='object'?{...object,message:'mismatch'}:object;
+      assert.equal(path,'ref/tags/mabolla-testnet-first-opening-v1');
+      return mode==='ref'?{}:pointer;
+    };
+    const attempt=saveOpening(exchange,async()=>{if(++checks===2 && mode==='drift')throw Error('lock');},commit,lock,entry);
+    if(mode==='ok')assert.equal(await attempt,entry.txHash);
+    else await assert.rejects(attempt);
+    assert.equal(writes,2);
   }
 });

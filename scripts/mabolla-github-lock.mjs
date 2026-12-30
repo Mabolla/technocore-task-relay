@@ -50,5 +50,42 @@ export function githubGate(plan,{githubToken,request=globalThis.fetch,...deps}){
     checkTag(await exchange('tags/'+objectId));
     return {status:201,data};
   }
-  return reservedGate(plan,{...deps,post});
+  const reserve=reservedGate(plan,{...deps,post});
+  let ready=false;
+  async function guarded(method,args){
+    await reserve(method,args);
+    ready=true;
+  }
+  guarded.persistOpening=async entry=>{
+    requireMatch(ready && phase===2);
+    phase=3;
+    const lock=JSON.parse(message);
+    requireMatch(entry.channel===lock.channel && entry.amount===lock.escrowRaw);
+    const verifyLock=async()=>checkRef(await exchange('ref/tags/'+tag));
+    return saveOpening(exchange,verifyLock,commit,objectId,entry);
+  };
+  return guarded;
+}
+
+// Only the create-only ref is authoritative. A timeout never permits replay.
+// Store no transaction bytes, wallet material, transcript or caller-supplied fields.
+export async function saveOpening(exchange,verifyLock,commit,lockId,entry){
+  const name='mabolla-testnet-first-opening-v1', pointer='refs/tags/'+name;
+  const {txHash,accountNonce,eraBirth,eraPeriod}=entry;
+  requireMatch(sha(commit) && sha(lockId) && typeof txHash==='string' &&
+    /^0x[0-9a-f]{64}$/.test(txHash) && BigInt(txHash)>0n && accountNonce==='0' &&
+    typeof eraBirth==='string' && /^[1-9][0-9]{0,19}$/.test(eraBirth) && eraPeriod==='64');
+  const message=JSON.stringify({lockId,txHash,accountNonce,eraBirth,eraPeriod});
+  await verifyLock();
+  const object=await exchange('tags',{tag:name,message,object:commit,type:'commit'});
+  const id=object?.sha;
+  const checkObject=x=>requireMatch(sha(id) && x?.sha===id && x.tag===name &&
+    x.object?.type==='commit' && x.object.sha===commit && x.message?.trim()===message);
+  const checkPointer=x=>requireMatch(x?.ref===pointer && x.object?.type==='tag' && x.object.sha===id);
+  checkObject(object);
+  checkPointer(await exchange('refs',{ref:pointer,sha:id}));
+  const [readRef,readTag]=await Promise.all([exchange('ref/tags/'+name),exchange('tags/'+id),verifyLock()]);
+  checkPointer(readRef);
+  checkObject(readTag);
+  return txHash;
 }

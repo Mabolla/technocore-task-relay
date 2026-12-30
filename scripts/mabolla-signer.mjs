@@ -78,8 +78,17 @@ export function guardedSessionSigner(plan,deps){
         return Buffer.concat([Buffer.of(0),sig]);
       }});
       check(used && /^0x00[0-9a-f]{128}$/.test(result.signature));
+      phase='signed';
       return {id:1,signature:result.signature};
     }catch{throw Error('Signing stopped; reconcile reservation without retry');}
   }
-  return {beforeOpen,signer:{address,signer:{signPayload}}};
+  async function persistOpening(entry){
+    check(phase==='signed' && Date.now()<validUntil);
+    phase='recording';
+    const txHash=await reserve.persistOpening(entry);
+    check(phase==='recording' && Date.now()<validUntil);
+    phase='recorded';
+    return txHash;
+  }
+  return {beforeOpen,persistOpening,signer:{address,signer:{signPayload}}};
 }

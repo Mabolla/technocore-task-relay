@@ -110,7 +110,8 @@ const validHash=x=>typeof x==='string' && /^0x[0-9a-f]{64}$/.test(x) && BigInt(x
 
 // The SDK reserves after prepare and before send. Never expose its unrestricted
 // submit() or submitTransaction() methods to the session.
-export function journalBoundOpening(sender,journal,channel,escrow){
+export function journalBoundOpening(sender,journal,channel,escrow,persistOpening){
+  requireOk(typeof persistOpening==='function');
   requireOk(sender.payer===wallet && sender.waitsForFinality===true &&
     journal.owner===wallet && journal.genesis===genesis && validHash(channel) &&
     typeof escrow==='bigint' && escrow>0n && escrow<=maxEscrow);
@@ -135,6 +136,10 @@ export function journalBoundOpening(sender,journal,channel,escrow){
         e.signer===wallet && e.genesis===genesis && e.channel===channel &&
         e.amount===String(escrow) && e.txHash===txHash && e.accountNonce==='0' &&
         e.eraBirth===String(eraBirth) && e.eraPeriod===String(eraPeriod));
+      const snapshot=structuredClone(e);
+      const saved=await persistOpening({channel,amount:String(escrow),txHash,accountNonce:'0',
+        eraBirth:String(eraBirth),eraPeriod:String(eraPeriod)});
+      requireOk(saved===txHash && isDeepStrictEqual([snapshot],structuredClone(journal.state().entries)));
       const result=await prepared.send();
       requireOk(result.txHash===txHash && validHash(result.blockHash) && Array.isArray(result.events));
       return result;
@@ -201,7 +206,7 @@ export async function runAdmittedSession(plan,deps){
       beforeLock.validUntilMs>Date.now() && isDeepStrictEqual(frozen,structuredClone(args)));
     await guard.beforeOpen(name,args);
   },
-    submitter:journalBoundOpening(new FlopChainSubmitter(api,guard.signer,true),journal,channel,escrow)});
+    submitter:journalBoundOpening(new FlopChainSubmitter(api,guard.signer,true),journal,channel,escrow,guard.persistOpening)});
   const windowMs=o.maxDuration*runtime.blockMs;
   requireOk(windowMs>120000n && windowMs<=10800000n && windowMs%1000n===0n);
   const seconds=Number(windowMs/1000n);
