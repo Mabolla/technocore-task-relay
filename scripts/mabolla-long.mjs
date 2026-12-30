@@ -2,6 +2,7 @@
 // Only an admitted, pinned runtime and an existing durable journal may be injected.
 // The journal must persist verified turns before ACK, not export raw SDK state.
 import {isDeepStrictEqual} from 'node:util';
+import {checkCandidate} from './mabolla-offers.mjs';
 import {allowsProof} from './mabolla-registry.mjs';
 import {guardedSessionSigner} from './mabolla-signer.mjs';
 import {checkPinnedProof} from './mabolla-proof.mjs';
@@ -54,6 +55,28 @@ export function onePurchase({escrow,offer,beforeOpen,submitter}){
   });
 }
 
+// Query the exact profiled call with the public address only. Never sign or
+// submit to estimate fees. Recheck after reservation; do not release on error.
+export async function openingBudget(api,call,{miner,nonce,channel,expiry,escrow,fees,approvedTotal}){
+  requireOk(api.genesisHash.toHex()===genesis && /^0x[0-9a-f]{64}$/.test(channel) &&
+    [expiry,escrow,fees,approvedTotal].every(v=>typeof v==='bigint' && v>0n) &&
+    escrow<=maxEscrow && escrow+fees<=approvedTotal);
+  const head=await api.rpc.chain.getFinalizedHead();
+  const view=await api.at(head);
+  requireOk(view.runtimeVersion.specVersion.eq(api.runtimeVersion.specVersion));
+  const [account,pending,active,header,info]=await Promise.all([
+    checkCandidate(view,wallet,miner,nonce,Buffer.from(channel.slice(2),'hex')),
+    api.rpc.system.accountNextIndex(wallet),view.query.computeChannel.activeReservationCount(wallet),
+    api.rpc.chain.getHeader(head),call.paymentInfo(wallet,{nonce:0,tip:0})]);
+  const height=header.number.toBigInt(),fee=info.partialFee.toBigInt();
+  const minimum=view.consts.balances.existentialDeposit.toBigInt();
+  const free=account.data.free.toBigInt();
+  requireOk(pending.toBigInt()===0n && active.toBigInt()===0n && height>0n && height<expiry &&
+    fee>0n && fee<=fees && minimum>0n && free>=escrow+fees+minimum &&
+    view.runtimeVersion.specVersion.eq(api.runtimeVersion.specVersion));
+  return {accountNonce:0n,height,free,minimum,reserved:0n,fee};
+}
+
 export async function runAdmittedSession(plan,deps){
   const {miner,origin,fees,approvedTotal,selected,channel,modelIdentity}=plan;
   const {api,runtime,journal,LongSession}=deps;
@@ -74,8 +97,25 @@ export async function runAdmittedSession(plan,deps){
   const proof=await checkPinnedProof({sdk:deps.admission,ad:deps.ad,offer:o,
     decodeAddress:deps.decodeAddress,approvedOrigin:origin,registryVersion:modelIdentity.registryVersion});
   requireOk(proof.proofVerified===true);
-  const guard=guardedSessionSigner({...plan,feeReserve:fees,minerSignature:row.minerSignature},deps);
-  const purchase=onePurchase({escrow,offer:plan.offer,beforeOpen:guard.beforeOpen,
+  let call;
+  const budget=()=>openingBudget(api,call,{miner,nonce:o.nonce,channel,expiry:o.expiry,escrow,fees,approvedTotal});
+  const guard=guardedSessionSigner({...plan,feeReserve:fees,minerSignature:row.minerSignature},{
+    ...deps,refresh:async record=>{
+      requireOk(record.channel===channel && record.miner===miner && record.offerNonce===String(o.nonce));
+      const [state,quote]=await Promise.all([deps.refresh(record),budget()]);
+      requireOk(state.accountNonce===quote.accountNonce && state.reserved===quote.reserved &&
+        state.free===quote.free && state.minimum===quote.minimum && typeof state.height==='bigint' && state.height>0n && typeof state.fee==='bigint' && state.fee>0n && state.fee<=fees);
+      return {...state,...quote,fee:quote.fee>state.fee?quote.fee:state.fee,
+        height:state.height>quote.height?state.height:quote.height};
+    }
+  });
+  const purchase=onePurchase({escrow,offer:plan.offer,async beforeOpen(name,args){
+    const frozen=structuredClone(args);
+    call=api.tx.computeChannel.openChannelWithProfiledOffer(...frozen);
+    await budget();
+    requireOk(isDeepStrictEqual(frozen,structuredClone(args)));
+    await guard.beforeOpen(name,args);
+  },
     submitter:deps.makeSubmitter(guard.signer)});
   const windowMs=o.maxDuration*runtime.blockMs;
   requireOk(windowMs>120000n && windowMs<=10800000n && windowMs%1000n===0n);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {onePurchase,runAdmittedSession} from './mabolla-long.mjs';
+import {openingBudget,onePurchase,runAdmittedSession} from './mabolla-long.mjs';
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const escrow=2000000000000000000n;
 const method='openChannelWithProfiledOffer';
@@ -55,4 +55,24 @@ test('missing origin approval cannot even construct a submitter',async()=>{
   await assert.rejects(runAdmittedSession({selected:{offer:{}},miner:wallet,
     origin:'https://example.invalid'},{makeSubmitter(){touched=true;}}),/blocked/);
   assert.equal(touched,false);
+});
+
+test('public opening quote checks pending state, fee reserve and account floor',async()=>{
+  const num=v=>({toBigInt:()=>v});
+  const opts={miner:'miner',nonce:8n,channel:'0x'+'12'.repeat(32),expiry:21n,escrow,fees:5n,approvedTotal:escrow+5n};
+  const run=({fee=5n,free=escrow+6n,pending=0n,active=0n,used=false,opened=false,height=20n,same=true}={})=>{
+    const view={runtimeVersion:{specVersion:{eq:()=>same}},consts:{balances:{existentialDeposit:num(1n)}},
+      query:{system:{account:()=>({nonce:num(0n),data:{free:num(free),reserved:num(0n),frozen:num(0n)}})},
+        computeChannel:{activeReservationCount:()=>num(active),usedOfferNonces:()=>({isSome:used}),
+          channels:()=>({isSome:opened})}}};
+    const api={genesisHash:{toHex:()=>'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800'},
+      runtimeVersion:view.runtimeVersion,at:()=>view,rpc:{system:{accountNextIndex:()=>num(pending)},
+        chain:{getFinalizedHead:()=>1,getHeader:()=>({number:num(height)})}}};
+    return openingBudget(api,{paymentInfo:(who,options)=>{
+      assert.equal(who,wallet);assert.deepEqual(options,{nonce:0,tip:0});return {partialFee:num(fee)};
+    }},opts);
+  };
+  assert.equal((await run()).fee,5n);
+  for(const bad of [{fee:0n},{fee:6n},{fee:1n,free:escrow+5n},{pending:1n},{active:1n},
+    {used:true},{opened:true},{height:21n},{same:false}])await assert.rejects(run(bad));
 });
