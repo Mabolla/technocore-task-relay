@@ -58,14 +58,15 @@ for(const mode of ['clean','nonce','reserved','frozen','used','channel','unknown
 
 test('12-turn discovery: inclusive ceiling, verified terms before counting',async t=>{
   const row=fixture('D');
-  Object.assign(row.offer,{maxTurns:12,feeProfile:1,minEscrow:'950000000000000000'});
+  Object.assign(row.offer,{maxTurns:12,feeProfile:1,minEscrow:'1150000000000000000'});
   assert.equal(twelveTurnFloor(row.offer),true);
-  for(const delta of [{maxTurns:11},{minEscrow:'950000000000000001'},{forward:true},{feeProfile:2},{capacityHint:0}])
+  assert.equal(twelveTurnFloor({...row.offer,minEscrow:'1000000000000000000'}),true);
+  for(const delta of [{maxTurns:11},{minEscrow:'1150000000000000001'},{forward:true},{feeProfile:2},{capacityHint:0}])
     assert.equal(twelveTurnFloor({...row.offer,...delta}),false);
   t.mock.method(globalThis,'fetch',async()=>Response.json({data:[fixture('A',80),fixture('B',60),fixture('C',50),row]}));
   for(const turns of [11,12,13]){
-    const out=await inspect({},[candidate],10n**18n,{listDirectSessionOffers:async({miner})=>({
-      finalizedBlock:90n,offers:[{offer:{...row.offer,miner,nonce:7n,minEscrow:950000000000000000n,
+    const out=await inspect({},[candidate],2n*10n**18n,{listDirectSessionOffers:async({miner})=>({
+      finalizedBlock:90n,offers:[{offer:{...row.offer,miner,nonce:7n,minEscrow:1150000000000000000n,
         modelHash:Buffer.from(candidate.hash.slice(2),'hex'),maxTurns:turns}}]})});
     assert.equal(out.samples[0].miner,row.offer.miner);
     assert.equal(out.samples[0].twelveTurnFloorMatches,turns===12?1:0);
