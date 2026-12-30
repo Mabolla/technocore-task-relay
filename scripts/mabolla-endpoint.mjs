@@ -15,7 +15,7 @@ export function bindEndpoint(sdk,ad,offer,decodeAddress,approvedOrigin){
   assert(offer.precision===2&&hex(offer.modelHash)==='2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55');
   const challenge=randomBytes(32), started=Date.now();
   let consumed=false;
-  return {challenge:Buffer.from(challenge),check(proof,registryVersion){
+  return {validUntilMs:Math.min(started+15000,verified.issuedAtMs+300000),challenge:Buffer.from(challenge),check(proof,registryVersion){
     assert(!consumed);
     consumed=true;
     const now=Date.now();

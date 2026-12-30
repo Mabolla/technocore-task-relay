@@ -94,26 +94,33 @@ export async function runAdmittedSession(plan,deps){
     escrow+fees<=approvedTotal && plan.offer.min_escrow===escrow &&
     plan.offer.nonce===o.nonce && plan.offer.miner===miner &&
     hex(deps.channelIdV1(runtime.genesisHash,deps.decodeAddress(wallet),deps.decodeAddress(miner),o.nonce))===channel);
-  const proof=await checkPinnedProof({sdk:deps.admission,ad:deps.ad,offer:o,
+  const ad=structuredClone(deps.ad);
+  const challenge=previousIp=>checkPinnedProof({sdk:deps.admission,ad,offer:o,previousIp,
     decodeAddress:deps.decodeAddress,approvedOrigin:origin,registryVersion:modelIdentity.registryVersion});
-  requireOk(proof.proofVerified===true);
+  const proof=await challenge();
+  requireOk(proof.proofVerified===true && proof.validUntilMs>Date.now());
   let call;
   const budget=()=>openingBudget(api,call,{miner,nonce:o.nonce,channel,expiry:o.expiry,escrow,fees,approvedTotal});
   const guard=guardedSessionSigner({...plan,feeReserve:fees,minerSignature:row.minerSignature},{
     ...deps,refresh:async record=>{
       requireOk(record.channel===channel && record.miner===miner && record.offerNonce===String(o.nonce));
-      const [state,quote]=await Promise.all([deps.refresh(record),budget()]);
+      const [state,quote,fresh]=await Promise.all([deps.refresh(record),budget(),challenge(proof.ip)]);
+      requireOk(fresh.proofVerified===true && fresh.ip===proof.ip && state.freshProof===true &&
+        Number.isSafeInteger(state.proofValidUntilMs));
+      const proofValidUntilMs=Math.min(state.proofValidUntilMs,fresh.validUntilMs);
+      requireOk(proofValidUntilMs>Date.now());
       requireOk(state.accountNonce===quote.accountNonce && state.reserved===quote.reserved &&
         state.free===quote.free && state.minimum===quote.minimum && typeof state.height==='bigint' && state.height>0n && typeof state.fee==='bigint' && state.fee>0n && state.fee<=fees);
-      return {...state,...quote,fee:quote.fee>state.fee?quote.fee:state.fee,
+      return {...state,...quote,proofValidUntilMs,fee:quote.fee>state.fee?quote.fee:state.fee,
         height:state.height>quote.height?state.height:quote.height};
     }
   });
   const purchase=onePurchase({escrow,offer:plan.offer,async beforeOpen(name,args){
     const frozen=structuredClone(args);
     call=api.tx.computeChannel.openChannelWithProfiledOffer(...frozen);
-    await budget();
-    requireOk(isDeepStrictEqual(frozen,structuredClone(args)));
+    const [,beforeLock]=await Promise.all([budget(),challenge(proof.ip)]);
+    requireOk(beforeLock.proofVerified===true && beforeLock.ip===proof.ip &&
+      beforeLock.validUntilMs>Date.now() && isDeepStrictEqual(frozen,structuredClone(args)));
     await guard.beforeOpen(name,args);
   },
     submitter:deps.makeSubmitter(guard.signer)});

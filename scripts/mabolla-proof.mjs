@@ -6,7 +6,7 @@ import https from 'node:https';
 import {publicIpv4Set} from './mabolla-dns.mjs';
 import {bindEndpoint} from './mabolla-endpoint.mjs';
 
-export async function checkPinnedProof({sdk,ad,offer,decodeAddress,approvedOrigin,registryVersion}){
+export async function checkPinnedProof({sdk,ad,offer,decodeAddress,approvedOrigin,registryVersion,previousIp}){
   const bound=bindEndpoint(sdk,ad,offer,decodeAddress,approvedOrigin);
   const {hostname}=new URL(approvedOrigin);
   assert(hostname.length<=253 && hostname.split('.').every(
@@ -17,7 +17,8 @@ export async function checkPinnedProof({sdk,ad,offer,decodeAddress,approvedOrigi
     new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('DNS timeout')),{once:true}))
   ]);
   const pin=publicIpv4Set(approvedOrigin,answers.map(a=>a.address));
-  const ip=pin.addresses[0];
+  const ip=previousIp===undefined?pin.addresses[0]:previousIp;
+  assert(pin.addresses.includes(ip) && Date.now()<bound.validUntilMs);
   const body=JSON.stringify({challenge:bound.challenge.toString('hex'),version:2});
   signal.throwIfAborted();
   const proof=await new Promise((resolve,reject)=>{
@@ -56,5 +57,7 @@ export async function checkPinnedProof({sdk,ad,offer,decodeAddress,approvedOrigi
       });
     });
   });
-  return bound.check(proof,registryVersion);
+  const verified=bound.check(proof,registryVersion);
+  assert(Date.now()<bound.validUntilMs);
+  return Object.freeze({...verified,ip,validUntilMs:bound.validUntilMs});
 }
