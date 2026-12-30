@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {onePurchase,runAdmittedSession} from './mabolla-long.mjs';
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
-const escrow=1150000000000000000n;
+const escrow=2000000000000000000n;
 const method='openChannelWithProfiledOffer';
 function setup(delta={}){
   const offer={min_escrow:escrow,forward:null,nonce:8n,sla:{max_turns:12}};
@@ -27,7 +27,8 @@ test('one profiled opening at the inclusive limit; no resend',async()=>{
   assert.deepEqual(calls,['reserve','prepare','send']);
 });
 test('ceiling and preview fail before a reservation',()=>{
-  assert.throws(()=>setup({escrow:escrow+1n}));
+  const over=escrow+1n;
+  assert.throws(()=>setup({escrow:over,offer:{min_escrow:over,forward:null,nonce:8n,sla:{max_turns:12}}}));
   const {g,args,calls}=setup();
   assert.throws(()=>g.preview({amount:escrow,method:'openChannel',args}));
   assert.deepEqual(calls,[]);

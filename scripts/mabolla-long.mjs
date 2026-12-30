@@ -12,7 +12,7 @@ const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd80
 const model='0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55';
 const policy='0xe991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9';
 const method='openChannelWithProfiledOffer';
-export const maxEscrow=1150000000000000000n;
+export const maxEscrow=2000000000000000000n;
 const hex=b=>b instanceof Uint8Array && b.length===32?'0x'+Buffer.from(b).toString('hex'):null;
 function requireOk(ok){if(!ok)throw Error('Mabolla session blocked; reconcile without retry');}
 

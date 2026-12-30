@@ -73,7 +73,7 @@ export async function checkCandidate(view,wallet,miner,nonce,id){
 }
 
 // Discovery only. minEscrow is a floor, not a fee quote or a voucher estimate.
-const limit12=1150000000000000000n;
+const limit12=2000000000000000000n;
 export function twelveTurnFloor(o){
   return o?.feeProfile===1 && !o.forward && Number.isSafeInteger(o.maxTurns) &&
     o.maxTurns>=12 && Number.isSafeInteger(o.capacityHint) && o.capacityHint>0 &&

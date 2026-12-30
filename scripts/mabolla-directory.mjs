@@ -42,7 +42,7 @@ export async function operatorAd({admission,encodeAddress,request=fetch}){
 export async function discover({admission,encodeAddress,request=fetch,prices,allowsProof,wallet,lookup,maxEscrow,model}){
   const rows=await directoryRows(request);
   check(Array.isArray(prices) && prices.length<=512 && typeof maxEscrow==='bigint' &&
-    maxEscrow>0n && maxEscrow<=1150000000000000000n);
+    maxEscrow>0n && maxEscrow<=2000000000000000000n);
   const seen=new Set(),conflicts=new Set();
   for(const r of rows){
     if(seen.has(r?.miner))conflicts.add(r.miner);

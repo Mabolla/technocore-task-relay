@@ -34,7 +34,7 @@ test('multi-miner discovery requires approval and exact terms',async()=>{
   const now=Date.now(),model='11'.repeat(32);
   const prices=[{miner_address:miner,effective_at:new Date(now-60000).toISOString(),
     expires_at:new Date(now+60000).toISOString()}];
-  const options={model,wallet:'payer',maxEscrow:1150000000000000000n,prices,
+  const options={model,wallet:'payer',maxEscrow:2000000000000000000n,prices,
     encodeAddress:x=>x,admission:{verifyMinerEndpointAd:()=>({account:miner,endpoint:origin,
       issuedAtMs:now,enclaveKey:key})},allowsProof:(m,o)=>m===miner && o===origin};
   const offer={miner,minEscrow:options.maxEscrow,modelHash:Buffer.from(model,'hex'),
