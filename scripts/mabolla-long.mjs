@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {allowsProof} from './mabolla-registry.mjs';
 import {guardedSessionSigner} from './mabolla-signer.mjs';
 import {checkPinnedProof} from './mabolla-proof.mjs';
-import {auditClose} from './mabolla-close.mjs';
+import {auditFinalizedChannel} from './mabolla-close.mjs';
 
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
@@ -111,7 +111,6 @@ export async function runAdmittedSession(plan,deps){
     await session.close();
   }
   requireOk(turns>0 && purchase.sent());
-  const {height,tx}=await deps.findFinalizedClose(channel);
-  const settlement=await auditClose(api,{height,tx,channel,miner,escrow,fees,approvedTotal,gn});
+  const settlement=await auditFinalizedChannel(api,{channel,miner,escrow,fees,approvedTotal,gn});
   return {turns,settlement,voucherVerified:false};
 }
