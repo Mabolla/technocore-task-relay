@@ -40,7 +40,8 @@ export async function inspect(api,candidates,cap,sdk){
     (BigInt(a.offer.minEscrow)<BigInt(b.offer.minEscrow)?-1:
      BigInt(a.offer.minEscrow)>BigInt(b.offer.minEscrow)?1:0));
   const advertised=cheap.filter(r=>r.venue!=null);
-  const miners=[...new Set(cheap.map(r=>r.offer.miner).filter(id=>!rejected.has(id)))].slice(0,3);
+  const pool12=cheap.filter(r=>twelveTurnFloor(r.offer)&&!rejected.has(r.offer.miner));
+  const miners=[...new Set([...pool12,...cheap].map(r=>r.offer.miner).filter(id=>!rejected.has(id)))].slice(0,3);
   const samples=[];
   for(const miner of miners){
     const result=await sdk.listDirectSessionOffers({api,indexerUrl:origin,miner,modelHash:Buffer.from(model.slice(2),'hex'),precision:2,maxFlop:cap-1n});
@@ -49,9 +50,12 @@ export async function inspect(api,candidates,cap,sdk){
       Buffer.from(o.modelHash).equals(Buffer.from(model.slice(2),'hex')) &&
       Number.isSafeInteger(o.maxTurns)&&o.maxTurns>=1&&o.minEscrow>0n&&
       cheap.some(r=>r.offer.miner===miner&&r.offer.nonce===String(o.nonce)&&r.offer.minEscrow===String(o.minEscrow)));
-    samples.push({miner,block:String(result.finalizedBlock),signedMatches:matches.length,minimumEscrowRaw:matches.map(x=>x.offer.minEscrow).sort((a,b)=>a<b?-1:a>b?1:0)[0]?.toString(),reportedSettlements:cheap.find(r=>r.offer.miner===miner)?.onChainFacts?.reliability?.settledCount});
+    const sdk12=matches.filter(({offer:o})=>o.maxTurns>=12 && o.minEscrow<=limit12 &&
+      pool12.some(({offer:r})=>r.miner===miner && r.nonce===String(o.nonce) &&
+        r.minEscrow===String(o.minEscrow) && r.maxTurns===o.maxTurns));
+    samples.push({miner,twelveTurnFloorMatches:sdk12.length,block:String(result.finalizedBlock),signedMatches:matches.length,minimumEscrowRaw:matches.map(x=>x.offer.minEscrow).sort((a,b)=>a<b?-1:a>b?1:0)[0]?.toString(),reportedSettlements:cheap.find(r=>r.offer.miner===miner)?.onChainFacts?.reliability?.settledCount});
   }
-  return {page:rows.length,underCapBeforeFees:cheap.length,withVenue:advertised.length,samples,executionAllowed:false};
+  return {page:rows.length,twelveTurnCandidates:pool12.length,underCapBeforeFees:cheap.length,withVenue:advertised.length,samples,executionAllowed:false};
 }
 
 // Candidate-specific read-only check. Not evidence of campaign-wide uniqueness.
@@ -66,4 +70,40 @@ export async function checkCandidate(view,wallet,miner,nonce,id){
     account.data.frozen.toBigInt()!==0n || used.isSome!==false || channel.isSome!==false)
     throw Error('RECONCILE');
   return account;
+}
+
+// Discovery only. minEscrow is a floor, not a fee quote or a voucher estimate.
+const limit12=950000000000000000n;
+export function twelveTurnFloor(o){
+  return o?.feeProfile===1 && !o.forward && Number.isSafeInteger(o.maxTurns) &&
+    o.maxTurns>=12 && Number.isSafeInteger(o.capacityHint) && o.capacityHint>0 &&
+    typeof o.minEscrow==='string' && /^[1-9][0-9]{0,38}$/.test(o.minEscrow) &&
+    BigInt(o.minEscrow)<=limit12;
+}
+
+// Late inclusion: poll only the original opening at finalized heads.
+// Never resubmit, top up, switch miner or assume absence after an RPC failure.
+export async function reconcileOpening({tx,channel,from,death,readFinalized,polls=12}){
+  const hash=s=>typeof s==='string' && /^0x[0-9a-f]{64}$/.test(s) && !/^0x0+$/.test(s);
+  if(!hash(tx)||!hash(channel)||!Number.isSafeInteger(from)||from<0||
+     !Number.isSafeInteger(death)||death<=from||!Number.isInteger(polls)||polls<1||polls>64)
+    throw Error('Invalid opening reference');
+  const result=status=>({status,executionAllowed:false,retryAllowed:false});
+  let next=from;
+  try{
+    for(let i=0;i<polls;i++){
+      const page=await readFinalized({tx,channel,from:next,through:death-1});
+      if(page?.finalized!==true||page.from!==next||!Number.isSafeInteger(page.through)||
+        page.through<next||page.through>=death||!Array.isArray(page.matches))break;
+      if(page.matches.length){
+        const [m]=page.matches;
+        if(page.matches.length!==1||m?.tx!==tx||m.channel!==channel||m.success!==true||
+          !Number.isSafeInteger(m.block)||m.block<next||m.block>page.through)break;
+        return result('opening_seen');
+      }
+      next=page.through+1;
+      if(next===death)return result('expired_without_match');
+    }
+  }catch{}
+  return result('unknown');
 }

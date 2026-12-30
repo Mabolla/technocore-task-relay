@@ -1,4 +1,4 @@
-import {filterRows,inspect,checkCandidate} from './mabolla-offers.mjs';
+import {filterRows,inspect,checkCandidate,twelveTurnFloor,reconcileOpening} from './mabolla-offers.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const offer={modelHash:'0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55',miner:'5'.repeat(48),maxTurns:1,capacityHint:1,precision:2,minEscrow:'1'};
@@ -55,3 +55,35 @@ for(const mode of ['clean','nonce','reserved','frozen','used','channel','unknown
     else await assert.rejects(result,mode==='rpc'?/offline/:/RECONCILE/);
   });
 }
+
+test('12-turn discovery: inclusive ceiling, verified terms before counting',async t=>{
+  const row=fixture('D');
+  Object.assign(row.offer,{maxTurns:12,feeProfile:1,minEscrow:'950000000000000000'});
+  assert.equal(twelveTurnFloor(row.offer),true);
+  for(const delta of [{maxTurns:11},{minEscrow:'950000000000000001'},{forward:true},{feeProfile:2},{capacityHint:0}])
+    assert.equal(twelveTurnFloor({...row.offer,...delta}),false);
+  t.mock.method(globalThis,'fetch',async()=>Response.json({data:[fixture('A',80),fixture('B',60),fixture('C',50),row]}));
+  for(const turns of [11,12,13]){
+    const out=await inspect({},[candidate],10n**18n,{listDirectSessionOffers:async({miner})=>({
+      finalizedBlock:90n,offers:[{offer:{...row.offer,miner,nonce:7n,minEscrow:950000000000000000n,
+        modelHash:Buffer.from(candidate.hash.slice(2),'hex'),maxTurns:turns}}]})});
+    assert.equal(out.samples[0].miner,row.offer.miner);
+    assert.equal(out.samples[0].twelveTurnFloorMatches,turns===12?1:0);
+    assert.equal(out.executionAllowed,false);
+  }
+});
+test('late opening reconciliation is read only and never re-arms',async()=>{
+  const tx='0x'+'1'.repeat(64),channel='0x'+'2'.repeat(64);
+  const hit={tx,channel,block:131,success:true};
+  for(const [delta,status] of [[{},'opening_seen'],[{matches:[]},'expired_without_match'],
+    [{from:131},'unknown'],[{finalized:false},'unknown'],[{matches:[hit,hit]},'unknown'],
+    [{matches:[{...hit,channel:tx}]},'unknown'],[{matches:[{...hit,tx:channel}]},'unknown'],
+    [{matches:[{...hit,block:132}]},'unknown'],[null,'unknown']]){
+    const out=await reconcileOpening({tx,channel,from:100,death:132,readFinalized:async({from})=>{
+      if(from===100)return {from,through:129,finalized:true,matches:[]};
+      if(!delta)throw Error('offline');
+      return {from,through:131,finalized:true,matches:[hit],...delta};
+    }});
+    assert.deepEqual(out,{status,executionAllowed:false,retryAllowed:false});
+  }
+});
