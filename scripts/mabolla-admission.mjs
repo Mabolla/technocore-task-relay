@@ -73,13 +73,17 @@ async function main(){
     const permitted=allowsProof(miner,approvedOrigin);
     const proof=permitted ? await checkPinnedProof({sdk:admission,ad,offer:row.offer,
       decodeAddress,approvedOrigin,registryVersion}) : null;
+    if(process.env.REQUIRE_APPROVED_PROOF==='1'){
+      requireOk(permitted,'UNAPPROVED_ORIGIN');
+      requireOk(proof?.proofVerified===true,'NO_PROOF');
+    }
     console.log(JSON.stringify({miner,block:String(height),offerNonce:String(row.offer.nonce),
       minEscrowRaw:String(row.offer.minEscrow),adBound:true,registryVersion,
       originAuthorized:permitted,infoProof:proof?.proofVerified===true,executionAllowed:false}));
   }finally{await api.disconnect();}
 }
 main().catch(e=>{
-  const known=['RECONCILE','PIN','NO_AD','AD_MISMATCH','SELF','STALE','CHAIN','BALANCE','NO_OFFER','CALIBRATION','EXPIRED'];
+  const known=['UNAPPROVED_ORIGIN','NO_PROOF','RECONCILE','PIN','NO_AD','AD_MISMATCH','SELF','STALE','CHAIN','BALANCE','NO_OFFER','CALIBRATION','EXPIRED'];
   console.error('Admission blocked:',known.includes(e?.message)?e.message:'INVALID_OR_UNAVAILABLE');
   process.exitCode=1;
 });
