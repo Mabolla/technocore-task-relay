@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchRenewedOffer,openingBudget,onePurchase,runAdmittedSession} from './mabolla-long.mjs';
+import {journalBoundOpening,matchRenewedOffer,openingBudget,onePurchase,runAdmittedSession} from './mabolla-long.mjs';
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const escrow=2000000000000000000n;
 const method='openChannelWithProfiledOffer';
@@ -87,4 +87,33 @@ test('exact renewal only: no repricing, nonce substitution, duplicate or expired
     assert.throws(()=>matchRenewedOffer({...page,...patch},selected));
   for(const delta of [{miner:'other'},{nonce:9n},{minEscrow:escrow-1n},{maxTurns:13}])
     assert.throws(()=>matchRenewedOffer({...page,offers:[{offer:{...offer,...delta}}]},selected));
+});
+
+test('SDK send requires one matching pending opening and finalized hash; never retries',async()=>{
+  const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
+  const channel='0x'+'12'.repeat(32),txHash='0x'+'34'.repeat(32),blockHash='0x'+'56'.repeat(32);
+  const row={genesis,channel,txHash,signer:wallet,owner:wallet,kind:'open',status:'pending',
+    accountNonce:'0',amount:String(escrow),eraBirth:'100',eraPeriod:'64'};
+  for(const mode of ['ok','prior','missing','duplicate','status','amount','txHash','channel','eraBirth','uncertain','wrongResult','noBlock']){
+    const entries=mode==='prior'?[row]:[];
+    let sent=0;
+    const sender={payer:wallet,waitsForFinality:true,prepare:async()=>({
+      txHash,signer:wallet,accountNonce:0n,eraBirth:100n,eraPeriod:64n,send:async()=>{
+        sent++;
+        if(mode==='uncertain')throw Error('timeout');
+        return {txHash:mode==='wrongResult'?channel:txHash,blockHash:mode==='noBlock'?undefined:blockHash,events:[]};
+      }
+    })};
+    const bound=journalBoundOpening(sender,{owner:wallet,genesis,state:()=>({entries})},channel,escrow);
+    const prepare=()=>bound.prepare('computeChannel',method,{5:escrow});
+    if(mode==='prior'){await assert.rejects(prepare());continue;}
+    const p=await prepare();
+    await assert.rejects(prepare());
+    if(mode!=='missing')entries.push({...row,...(Object.hasOwn(row,mode)?{[mode]:'different'}:{})});
+    if(mode==='duplicate')entries.push(row);
+    if(mode==='ok')assert.equal((await p.send()).blockHash,blockHash);
+    else await assert.rejects(p.send());
+    await assert.rejects(p.send());
+    assert.equal(sent,['ok','wrongResult','noBlock','uncertain'].includes(mode)?1:0);
+  }
 });

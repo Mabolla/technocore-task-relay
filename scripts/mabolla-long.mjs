@@ -106,9 +106,45 @@ async function renewTerms(api,row,identity){
   return {height:page.finalizedBlock,until:accepted+view.consts.hwCalibration.calibrationLeaseBlocks.toBigInt()};
 }
 
+const validHash=x=>typeof x==='string' && /^0x[0-9a-f]{64}$/.test(x) && BigInt(x)>0n;
+
+// The SDK reserves after prepare and before send. Never expose its unrestricted
+// submit() or submitTransaction() methods to the session.
+export function journalBoundOpening(sender,journal,channel,escrow){
+  requireOk(sender.payer===wallet && sender.waitsForFinality===true &&
+    journal.owner===wallet && journal.genesis===genesis && validHash(channel) &&
+    typeof escrow==='bigint' && escrow>0n && escrow<=maxEscrow);
+  let used=false;
+  return Object.freeze({payer:wallet,waitsForFinality:true,async prepare(pallet,name,args){
+    requireOk(!used);
+    used=true;
+    requireOk(pallet==='computeChannel' && name===method && args[5]===escrow &&
+      journal.state().entries.length===0);
+    const prepared=await sender.prepare(pallet,name,args);
+    const {txHash,signer,accountNonce,eraBirth,eraPeriod}=prepared;
+    requireOk(validHash(txHash) && signer===wallet && accountNonce===0n &&
+      typeof eraBirth==='bigint' && eraBirth>0n && eraPeriod===64n);
+    let attempted=false;
+    return Object.freeze({txHash,signer,accountNonce,eraBirth,eraPeriod,async send(){
+      requireOk(!attempted);
+      attempted=true;
+      const entries=journal.state().entries;
+      requireOk(Array.isArray(entries) && entries.length===1);
+      const e=entries[0];
+      requireOk(e.kind==='open' && e.status==='pending' && e.owner===wallet &&
+        e.signer===wallet && e.genesis===genesis && e.channel===channel &&
+        e.amount===String(escrow) && e.txHash===txHash && e.accountNonce==='0' &&
+        e.eraBirth===String(eraBirth) && e.eraPeriod===String(eraPeriod));
+      const result=await prepared.send();
+      requireOk(result.txHash===txHash && validHash(result.blockHash) && Array.isArray(result.events));
+      return result;
+    }});
+  }});
+}
+
 export async function runAdmittedSession(plan,deps){
   const {miner,origin,fees,approvedTotal,selected,channel,modelIdentity}=plan;
-  const {api,runtime,journal,LongSession}=deps;
+  const {api,runtime,journal}=deps;
   const row=structuredClone(selected),o=row.offer,escrow=o.minEscrow;
   requireOk(allowsProof(miner,origin) && miner!==wallet && miner===o.miner &&
     deps.env.GITHUB_REF==='refs/heads/main' && deps.env.GITHUB_RUN_ATTEMPT==='1' &&
@@ -123,6 +159,11 @@ export async function runAdmittedSession(plan,deps){
     escrow+fees<=approvedTotal && plan.offer.min_escrow===escrow &&
     plan.offer.nonce===o.nonce && plan.offer.miner===miner &&
     hex(deps.channelIdV1(runtime.genesisHash,deps.decodeAddress(wallet),deps.decodeAddress(miner),o.nonce))===channel);
+  const {FlopChainSubmitter,SPEND_ERA_PERIOD}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/flop-submitter.js');
+  const {LongSession}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/long-session.js');
+  const {toExtrinsicSessionOffer}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/offers.js');
+  requireOk(SPEND_ERA_PERIOD===64n &&
+    isDeepStrictEqual(structuredClone(plan.offer),structuredClone(toExtrinsicSessionOffer(o))));
   const ad=structuredClone(deps.ad);
   const challenge=previousIp=>checkPinnedProof({sdk:deps.admission,ad,offer:o,previousIp,
     decodeAddress:deps.decodeAddress,approvedOrigin:origin,registryVersion:modelIdentity.registryVersion});
@@ -152,6 +193,7 @@ export async function runAdmittedSession(plan,deps){
     }
   });
   const purchase=onePurchase({escrow,offer:plan.offer,async beforeOpen(name,args){
+    requireOk(journal.state().entries.length===0);
     const frozen=structuredClone(args);
     call=api.tx.computeChannel.openChannelWithProfiledOffer(...frozen);
     const [,beforeLock]=await revalidate();
@@ -159,7 +201,7 @@ export async function runAdmittedSession(plan,deps){
       beforeLock.validUntilMs>Date.now() && isDeepStrictEqual(frozen,structuredClone(args)));
     await guard.beforeOpen(name,args);
   },
-    submitter:deps.makeSubmitter(guard.signer)});
+    submitter:journalBoundOpening(new FlopChainSubmitter(api,guard.signer,true),journal,channel,escrow)});
   const windowMs=o.maxDuration*runtime.blockMs;
   requireOk(windowMs>120000n && windowMs<=10800000n && windowMs%1000n===0n);
   const seconds=Number(windowMs/1000n);
