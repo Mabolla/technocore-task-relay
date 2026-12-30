@@ -2,8 +2,8 @@
 // cross-run lock, verified ad, pinned transport, finalized chain and settlement checks.
 import {isDeepStrictEqual} from 'node:util';
 import assert from 'node:assert/strict';
-const model = 'f2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21';
-const policy = '943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc';
+const model = '2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55';
+const policy = 'e991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9';
 function bytes(x,n) {
   assert(x instanceof Uint8Array && x.length === n && x.some(Boolean));
   return Buffer.from(x).toString('hex');

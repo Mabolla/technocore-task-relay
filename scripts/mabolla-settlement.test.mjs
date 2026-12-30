@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {oneTurnSettlement,prepareOneTurn} from './mabolla-settlement.mjs';
 const bytes=s=>Buffer.from(s,'hex');
-const model=bytes('f2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21');
-const policy=bytes('943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc');
+const model=bytes('2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55');
+const policy=bytes('e991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9');
 const genesisHash=bytes('918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800');
 const agent='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const miner='5'.repeat(48),channelId=Buffer.alloc(32,1),finalRoot=Buffer.alloc(32,2);
@@ -23,8 +23,8 @@ for(const mode of ['ok','fee','drift','funds','coverage','payout','noQuote','byp
       }
     },{channel:'0x'+channelId.toString('hex'),miner,escrow:9n,fees:2n,approvedTotal:11n,
       free:20n,minimum:2n,registryVersion:'1',persist:async x=>x,
-      catalogEntry:{id:'qwen/qwen3-4b',supported_parameters:['max_tokens'],'x-flop':{
-        registry_model:'Qwen/Qwen3-4B',registry_version:'1',precision:2,
+      catalogEntry:{id:'qwen/qwen3-8b',supported_parameters:['max_tokens'],'x-flop':{
+        registry_model:'Qwen/Qwen3-8B',registry_version:'1',precision:2,
         model_hash:'0x'+model.toString('hex'),decode_policy_hash:'0x'+policy.toString('hex'),
         fixed_sampling:{temperature:0.7,top_p:0.95,top_k:40}}}},{offer},async()=>{
         locks++;
@@ -68,7 +68,7 @@ for(const mode of ['ok','wrongAgent','wrongOpen','wrongTurn','wrongVersion','los
       decodePolicyHash:policy,offer:{miner,feeProfile:1,minEscrow:9n}};
     const claim={channelId,finalRoot,aggregateGn:3n,payable:9n,claimedMeasuredRoot:model};
     const receipt={turnIndex:mode==='wrongTurn'?1:0,gN:3n,runningRoot:finalRoot,hOut:Buffer.alloc(32,3),
-      decodePolicyHash:policy,modelIdentity:{registryModel:'Qwen/Qwen3-4B',registryVersion:mode==='wrongVersion'?'v2':'1',
+      decodePolicyHash:policy,modelIdentity:{registryModel:'Qwen/Qwen3-8B',registryVersion:mode==='wrongVersion'?'v2':'1',
         precision:2,modelHash:model,measuredRoot:model,decodePolicyHash:policy}};
     async function run(){
       await rt.chain.openChannelWithOffer(open);

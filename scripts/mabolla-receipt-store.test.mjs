@@ -7,7 +7,7 @@ const channel='0x'+'a'.repeat(64),miner='5'.repeat(48);
 const env={GITHUB_SHA:commit,GITHUB_RUN_ID:'77',GITHUB_RUN_ATTEMPT:'1',
   GITHUB_REPOSITORY:'Mabolla/technocore-task-relay',GITHUB_REF:'refs/heads/main',
   GITHUB_EVENT_NAME:'workflow_dispatch'};
-const record={channel,miner,model:'0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21',
+const record={channel,miner,model:'0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55',
   root:'0x'+'b'.repeat(64),outputHash:'0x'+'c'.repeat(64),gn:'3'};
 const opts={githubToken:'x'.repeat(25),env,channel,miner,escrow:9n,offerNonce:2n};
 const ref=(name,sha)=>({ref:'refs/tags/'+name,object:{type:'tag',sha}});

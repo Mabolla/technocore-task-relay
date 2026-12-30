@@ -11,15 +11,15 @@ function hex(bytes){
 }
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
-const model='0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21';
-const policy='0x943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc';
+const model='0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55';
+const policy='0xe991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9';
 
 // Only for an admitted, pinned runtime. No key, SDK invocation or authorization here.
 // SDK 0.19.0 passes maxFlop as the exact escrow, NOT as a total spending cap.
 export function prepareOneTurn(runtime,plan,selected,reserve){
   const entry=plan.catalogEntry, f=entry?.['x-flop'];
-  assert(entry?.id==='qwen/qwen3-4b' && checkSampling(entry) &&
-    f.registry_model==='Qwen/Qwen3-4B' && f.registry_version==='1' && plan.registryVersion==='1' &&
+  assert(entry?.id==='qwen/qwen3-8b' && checkSampling(entry) &&
+    f.registry_model==='Qwen/Qwen3-8B' && f.registry_version==='1' && plan.registryVersion==='1' &&
     f.precision===2 && f.model_hash===model && f.decode_policy_hash===policy,
     'No matching reviewed sampling profile; do not open');
   const {escrow,fees,minimum,free,miner}=plan;
@@ -75,7 +75,7 @@ export function prepareOneTurn(runtime,plan,selected,reserve){
       return runtime.chain.openChannelWithOffer(p);
     }}
   },plan);
-  const chat=Object.freeze({version:'flop.chat-turn.v2',model:'qwen/qwen3-4b',
+  const chat=Object.freeze({version:'flop.chat-turn.v2',model:'qwen/qwen3-8b',
     messages:Object.freeze([Object.freeze({role:'user',content:'Return only the integer sum of 17 and 25.'})]),
     max_tokens:32});
   const options=Object.freeze({via:'offer',miner,model:chat.model,chat,maxTokens:chat.max_tokens,
@@ -109,7 +109,7 @@ export function oneTurnSettlement(runtime,{channel,miner,escrow,fees,approvedTot
   function receipt(turn){
     const m=turn.modelIdentity;
     assert(turn.turnIndex===0 && typeof turn.gN==='bigint' && turn.gN>0n);
-    assert(m.registryModel==='Qwen/Qwen3-4B' && m.registryVersion===registryVersion);
+    assert(m.registryModel==='Qwen/Qwen3-8B' && m.registryVersion===registryVersion);
     assert(m.precision===2 && hex(m.modelHash)===model && hex(m.measuredRoot)===model);
     assert(hex(m.decodePolicyHash)===policy && hex(turn.decodePolicyHash)===policy);
     return Object.freeze({channel,miner,model,root:hex(turn.runningRoot),

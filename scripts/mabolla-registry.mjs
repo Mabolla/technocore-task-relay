@@ -1,7 +1,7 @@
 // Called with api.at(finalizedHead), never a directory-supplied version.
 import assert from 'node:assert/strict';
-const hash='0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21';
-const policy='0x943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc';
+const hash='0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55';
+const policy='0xe991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9';
 // Only a reviewed code change may add an independently authorized miner/origin pair.
 const approved=Object.freeze([]);
 export function allowsProof(miner,origin){
@@ -17,7 +17,7 @@ export async function finalizedRegistryVersion(view){
   ]);
   assert(model.isSome && policies.isSome && root.isSome);
   const entry=model.unwrap(), allowed=policies.unwrap();
-  assert(entry.status.toString()==='Verified' && text(entry.modelName)==='Qwen/Qwen3-4B');
+  assert(entry.status.toString()==='Verified' && text(entry.modelName)==='Qwen/Qwen3-8B');
   assert([...entry.supportedPrecisions].some(p=>p.toString()==='BF16'));
   const ids=Array.from(allowed,p=>p.toHex());
   assert(ids.every(h=>/^0x[0-9a-f]{64}$/.test(h)&&BigInt(h)>0n));
@@ -28,7 +28,7 @@ export async function finalizedRegistryVersion(view){
 }
 
 import {checkSampling} from './mabolla-catalog.mjs';
-export const target=Object.freeze({hash,policy,name:'Qwen/Qwen3-4B',slug:'qwen/qwen3-4b'});
+export const target=Object.freeze({hash,policy,name:'Qwen/Qwen3-8B',slug:'qwen/qwen3-8b'});
 export function pinnedEntry(entries){
   const rows=entries.filter(e=>e.id===target.slug || e['x-flop']?.model_hash===hash);
   assert(rows.length===1);

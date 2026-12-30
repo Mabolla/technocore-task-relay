@@ -6,7 +6,7 @@ import {bindEndpoint} from './mabolla-endpoint.mjs';
 import {checkCandidate} from './mabolla-offers.mjs';
 const root=new URL('../.sdk019/',import.meta.url);
 const genesis='918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
-const hash='f2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21';
+const hash='2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55';
 const indexerUrl='https://mailbox.testnet.flop.network';
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 function requireOk(ok,code){if(!ok)throw new Error(code);}

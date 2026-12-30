@@ -26,7 +26,7 @@ export async function compareCatalog(entries,view,resolve,now){
   assert(Number.isSafeInteger(now) && now>0);
   const reg=view.query.modelRegistry;
   const report=[];
-  for(const slug of ['qwen/qwen3-1.7b','qwen/qwen3-4b']){
+  for(const slug of ['qwen/qwen3-1.7b','qwen/qwen3-8b']){
     const rows=entries.filter(r=>r.id===slug);
     if(rows.length!==1){report.push({slug,unique:false});continue;}
     const entry=rows[0], f=entry['x-flop'];

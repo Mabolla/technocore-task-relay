@@ -7,8 +7,8 @@ import {checkPinnedProof} from './mabolla-proof.mjs';
 
 const origin='https://miner.example.org';
 const key=Buffer.alloc(32,1);
-const modelHash=Buffer.from('f2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21','hex');
-const decodePolicyHash=Buffer.from('943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc','hex');
+const modelHash=Buffer.from('2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55','hex');
+const decodePolicyHash=Buffer.from('e991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9','hex');
 for(const mode of ['ok','stale','origin','mixed','reserved','peer','tls','port','redirect','large','invalid','truncated','proof','registry']){
   test('proof transport: '+mode,async t=>{
     let calls=0,sent=0,challenge;
@@ -46,7 +46,7 @@ for(const mode of ['ok','stale','origin','mixed','reserved','peer','tls','port',
       verifyMinerEndpointAd:()=>({endpoint:mode==='origin'?'https://other.example.org':origin,
         issuedAtMs:Date.now()-(mode==='stale'?310000:0),account:key,enclaveKey:key}),
       verifySessionInfoProof:(_,expected)=>mode==='proof'||expected.challenge.toString('hex')!==challenge?
-        undefined:{modelIdentity:{registryModel:'Qwen/Qwen3-4B',registryVersion:'1',precision:2,
+        undefined:{modelIdentity:{registryModel:'Qwen/Qwen3-8B',registryVersion:'1',precision:2,
         modelHash,measuredRoot:modelHash,decodePolicyHash}}
     };
     const result=checkPinnedProof({sdk,ad:{},offer:{miner:'fixture',enclaveKey:key,modelHash,precision:2},

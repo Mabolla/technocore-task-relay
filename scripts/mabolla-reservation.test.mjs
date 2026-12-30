@@ -16,13 +16,13 @@ test('SDK accepts the pinned one-turn request before any wallet operation',async
   const {options}=prepareOneTurn({openingQuote(){throw Error('no network');}},
     {channel:'0x'+'1'.repeat(64),miner,escrow:9n,fees:2n,approvedTotal:11n,free:20n,
       minimum:2n,registryVersion:'1',persist:async x=>x,
-      catalogEntry:{id:'qwen/qwen3-4b',supported_parameters:['max_tokens'],'x-flop':{
-        registry_model:'Qwen/Qwen3-4B',registry_version:'1',precision:2,
-        model_hash:'0xf2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21',
-        decode_policy_hash:'0x943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc',
+      catalogEntry:{id:'qwen/qwen3-8b',supported_parameters:['max_tokens'],'x-flop':{
+        registry_model:'Qwen/Qwen3-8B',registry_version:'1',precision:2,
+        model_hash:'0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55',
+        decode_policy_hash:'0xe991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9',
         fixed_sampling:{temperature:0.7,top_p:0.95,top_k:40}}}},
     {offer:{miner,nonce:3n,minEscrow:9n,feeProfile:1,precision:2,
-      modelHash:Buffer.from('f2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21','hex')}},
+      modelHash:Buffer.from('2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55','hex')}},
     async()=>{throw Error('no lock');});
   assert(encodeChatTurnEnvelope(options.chat).length>0);
 });
@@ -51,13 +51,13 @@ test('pinned SDK supports Testnet 1014058 and discovery does not request a lease
 const {offerOpenCall}=await sdk('chain');
 const {decodeAddress,encodeAddress,base58Decode}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
 const {TypeRegistry}=await import(new URL('node_modules/@polkadot/types/create/index.js',root));
-const modelHash=Buffer.from('f2a08aee12ffc0695999ece482a09fc85dd3d6abed479ea7445533f42cc4da21','hex');
+const modelHash=Buffer.from('2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55','hex');
 const offer={miner:'5GWuVgcoBp6C6ADhqdzbPzFF3LjPJmXonj6GjVrFZu95BQx5',modelHash,
   precision:2,enclaveKey:Buffer.alloc(32,2),minEscrow:50n,maxTurns:1,maxDuration:60n,
   reattestEvery:1,capacityHint:1,expiry:20n,nonce:99n,feeProfile:1};
 const minerSignature=Buffer.alloc(64,3);
 const call=offerOpenCall({offer,minerSignature,measuredRoot:modelHash,
-  decodePolicyHash:Buffer.from('943f56ab781177a5a54784de4e1181a426f8dbcb232317b4e3738679235abdcc','hex'),
+  decodePolicyHash:Buffer.from('e991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9','hex'),
   agentKey:Buffer.alloc(32,1),escrow:50n,agentSignature:Buffer.alloc(64,4)});
 const plan={offer:call[1][0],minerSignature,approvedTotal:55n,feeReserve:5n};
 function simulation(mode='ok'){
@@ -198,7 +198,7 @@ test('pinned SDK resolves the exact policy and refuses expired or duplicate pric
     allowedDecodePolicies:()=>some([target.hash,target.policy].map(v=>({toHex:()=>v}))),
     measuredRoots:()=>some({toHex:()=>target.hash})
   }}};
-  const miner='5FjEpp217rncfYVn8zKuZuEr3VXYyRhkSFJ4jsh4PxtNXffS';
+  const miner='5EkgFku3wVKJusDtPJz3wbdLZ1qe8kvhWG3A2sVtexmWYwyr';
   const source={miner_address:miner,gn_per_prompt_token:'7',gn_per_completion_token:'7',
     effective_at:new Date(Date.now()-60000).toISOString(),expires_at:new Date(Date.now()+60000).toISOString()};
   const row={id:target.slug,top_provider:{max_completion_tokens:32},supported_parameters:['max_tokens'],
