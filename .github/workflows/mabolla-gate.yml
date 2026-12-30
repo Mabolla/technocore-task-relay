@@ -26,7 +26,7 @@ jobs:
         shell: bash
       - run: node scripts/mabolla-readiness.mjs --test
       - name: Install pinned SDK without lifecycle scripts for fixture tests
-        run: npm install --prefix .sdk019 --ignore-scripts --no-audit --no-fund --save-exact @flop-labs/sdk@0.19.0
+        run: npm ci --prefix .sdk019 --ignore-scripts --no-audit --no-fund
       - run: node --test scripts/mabolla-reservation.test.mjs
   admission:
     needs: guard
@@ -57,7 +57,7 @@ jobs:
           records=$(gh api "$repo/matching-refs/tags/mabolla-testnet-first-" --jq 'if type=="array" then length else error("unknown") end')
           test "$records" = 0
       - name: Install reviewed SDK for read-only verification
-        run: npm install --prefix .sdk019 --ignore-scripts --no-audit --no-fund --save-exact @flop-labs/sdk@0.19.0
+        run: npm ci --prefix .sdk019 --ignore-scripts --no-audit --no-fund
       - name: Verify approved origin and live proof without signing
         env:
           REQUIRE_APPROVED_PROOF: '1'
