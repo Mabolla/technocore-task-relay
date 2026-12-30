@@ -1,3 +1,4 @@
+import {candidate,operatorAd} from './mabolla-directory.mjs';
 // No contact based on workflow input or a directory listing alone.
 import {allowsProof,pinnedIdentity} from './mabolla-registry.mjs';
 import {checkPinnedProof} from './mabolla-proof.mjs';
@@ -20,15 +21,13 @@ async function main(){
   const admission=await sdkFile('miner-admission');
   const {decodeAddress,encodeAddress}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
   await sdk.computeChannel.ready();
-  const raw=process.env.PUBLIC_MINER_AD;
-  requireOk(raw && raw.length<=4096,'NO_AD');
-  const ad=JSON.parse(raw);
+  const ad=await operatorAd({admission,encodeAddress});
   const signed=admission.verifyMinerEndpointAd(ad,Buffer.from(genesis,'hex'));
-  requireOk(signed && signed.endpoint===process.env.REVIEWED_ORIGIN,'AD_MISMATCH');
+  requireOk(signed && signed.endpoint===candidate.origin,'AD_MISMATCH');
   const age=Date.now()-signed.issuedAtMs;
   requireOk(age>=0 && age<300000,'STALE');
   const miner=encodeAddress(signed.account,42);
-  requireOk(miner!==wallet,'SELF');
+  requireOk(miner!==wallet && miner===candidate.miner,'AD_MISMATCH');
   const api=await sdk.connectFlopApi('wss://testnet.flop.network',undefined,
     {timeoutMs:20000,expectedGenesisHash:'0x'+genesis});
   try{
@@ -65,7 +64,7 @@ async function main(){
     requireOk(burst.isSome && !await hasPendingCalibrationRecovery(calibration,miner) &&
       height<burst.unwrap().acceptedAt.toBigInt()+view.consts.hwCalibration.calibrationLeaseBlocks.toBigInt(),'CALIBRATION');
     requireOk(height<row.offer.expiry,'EXPIRED');
-    const approvedOrigin=process.env.REVIEWED_ORIGIN;
+    const approvedOrigin=candidate.origin;
     const {readCatalog}=await import('./mabolla-catalog.mjs');
     const {registryVersion}=await pinnedIdentity(view,await readCatalog(),miner);
     requireOk(row.offer.miner===miner,'AD_MISMATCH');
@@ -83,7 +82,7 @@ async function main(){
   }finally{await api.disconnect();}
 }
 main().catch(e=>{
-  const known=['UNAPPROVED_ORIGIN','NO_PROOF','RECONCILE','PIN','NO_AD','AD_MISMATCH','SELF','STALE','CHAIN','BALANCE','NO_OFFER','CALIBRATION','EXPIRED'];
+  const known=['NO_VERIFIED_AD','UNAPPROVED_ORIGIN','NO_PROOF','RECONCILE','PIN','NO_AD','AD_MISMATCH','SELF','STALE','CHAIN','BALANCE','NO_OFFER','CALIBRATION','EXPIRED'];
   console.error('Admission blocked:',known.includes(e?.message)?e.message:'INVALID_OR_UNAVAILABLE');
   process.exitCode=1;
 });

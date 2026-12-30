@@ -1,15 +1,13 @@
-name: Mabolla session tests and optional read-only ad check
+name: Mabolla protected Testnet session
 on:
   workflow_dispatch:
     inputs:
-      public_ad:
-        description: 'Public miner advertisement JSON only; never enter credentials'
-        type: string
-        required: false
-      reviewed_origin:
-        description: 'Independently reviewed HTTPS origin for comparison only'
-        type: string
-        required: false
+      mode:
+        description: Verify admission or check protected payment prerequisites
+        type: choice
+        options: [admission, payment]
+        default: admission
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -24,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node --check scripts/mabolla-admission.mjs
-      - run: node --test scripts/mabolla-{long,registry,dns,proof,endpoint,gate,cooperative,offers,close,settlement,receipt-store}.test.mjs
+      - run: node --test scripts/mabolla-{directory,long,registry,dns,proof,endpoint,gate,cooperative,offers,close,settlement,receipt-store}.test.mjs
         shell: bash
       - run: node scripts/mabolla-readiness.mjs --test
       - name: Install pinned SDK without lifecycle scripts for fixture tests
@@ -36,8 +34,7 @@ jobs:
       github.repository == 'Mabolla/technocore-task-relay' &&
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
-      github.run_attempt == 1 &&
-      (inputs.public_ad != '' || inputs.reviewed_origin != '')
+      github.run_attempt == 1
     environment: flop-testnet
     permissions:
       contents: read
@@ -63,7 +60,36 @@ jobs:
         run: npm install --prefix .sdk019 --ignore-scripts --no-audit --no-fund --save-exact @flop-labs/sdk@0.19.0
       - name: Verify approved origin and live proof without signing
         env:
-          PUBLIC_MINER_AD: ${{ inputs.public_ad }}
-          REVIEWED_ORIGIN: ${{ inputs.reviewed_origin }}
           REQUIRE_APPROVED_PROOF: '1'
         run: node scripts/mabolla-admission.mjs
+
+  payment:
+    # No wallet binding until the signing adapter is reviewed and enabled.
+    # Never consume the single-use tag during admission or readiness checks.
+    needs: admission
+    if: >-
+      needs.admission.result == 'success' &&
+      inputs.mode == 'payment' &&
+      github.repository == 'Mabolla/technocore-task-relay' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      vars.MABOLLA_REVIEWED_SHA == github.sha
+    environment: flop-testnet
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reconcile current main and campaign tags before any reservation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/Mabolla/technocore-task-relay/git"
+          head=$(gh api "$repo/ref/heads/main" --jq '.object.sha')
+          test "$head" = "$GITHUB_SHA"
+          records=$(gh api "$repo/matching-refs/tags/mabolla-testnet-first-" --jq 'if type=="array" then length else error("unknown") end')
+          test "$records" = 0
+          echo "Reservation prerequisites checked only. No payment submitted." >> "$GITHUB_STEP_SUMMARY"
