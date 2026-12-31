@@ -39,7 +39,7 @@ export function pinnedEntry(entries){
   return entry;
 }
 export async function pinnedIdentity(view,entries,miner){
-  const {directModelFromCatalog}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/direct-catalog.js');
+  const {directModelFromCatalog}=await import('../.sdk020/node_modules/@flop-labs/sdk/dist/compute-channel/direct-catalog.js');
   await finalizedRegistryVersion(view);
   const entry=pinnedEntry(entries);
   const terms=directModelFromCatalog(entry,miner,Date.now());

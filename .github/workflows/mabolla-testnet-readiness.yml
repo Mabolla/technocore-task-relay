@@ -15,7 +15,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node scripts/mabolla-readiness.mjs --test
-      - run: npm install --prefix .sdk019 --ignore-scripts --no-audit --no-fund --save-exact @flop-labs/sdk@0.19.0
+      - run: npm ci --prefix .sdk020 --ignore-scripts --no-audit --no-fund
       - name: Read finalized state only
         shell: bash
         run: |

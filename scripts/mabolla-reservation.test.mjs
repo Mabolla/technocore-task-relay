@@ -4,9 +4,9 @@ import {reservedGate} from './mabolla-reservation.mjs';
 import {githubGate} from './mabolla-github-lock.mjs';
 import {guardedSessionSigner,validatePayload} from './mabolla-signer.mjs';
 import {readFileSync} from 'node:fs';
-const root=new URL('../.sdk019/',import.meta.url);
+const root=new URL('../.sdk020/',import.meta.url);
 const pkg=JSON.parse(readFileSync(new URL('package-lock.json',root))).packages['node_modules/@flop-labs/sdk'];
-assert(pkg.version==='0.19.0' && pkg.integrity==='sha512-n88TPcZDymlGVDYJj91eyDwV2EOb2Wj9/Y7dBw7kw0qckR7we+yOlByh83PijCl7dpuIcjAC+j5OidCUhco4rA==');
+assert(pkg.version==='0.20.0' && pkg.integrity==='sha512-pJSD5m9D4hPeAVR12CHDNyyisnu2+JhMUJ1TcnDp6kksyFLMnzrUJfJ+oII3P0/N9Go9gqwmDcpvVY7+8PgJsw==');
 const sdk=file=>import(new URL('node_modules/@flop-labs/sdk/dist/compute-channel/'+file+'.js',root));
 const {channelIdV1}=await sdk('transcript');
 test('SDK accepts the pinned one-turn request before any wallet operation',async()=>{
@@ -26,17 +26,19 @@ test('SDK accepts the pinned one-turn request before any wallet operation',async
     async()=>{throw Error('no lock');});
   assert(encodeChatTurnEnvelope(options.chat).length>0);
 });
-test('pinned SDK supports Testnet 1014058 and discovery does not request a lease',async t=>{
+test('pinned SDK supports Testnet 1014062; upstream requests a lease, our adapter does not',async t=>{
   const {SUPPORTED_SPEC_VERSIONS,listDirectSessionOffers}=await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root));
-  assert(SUPPORTED_SPEC_VERSIONS.includes(1014058));
+  assert(SUPPORTED_SPEC_VERSIONS.includes(1014062));
+  const {listUnleasedOffers}=await import('./mabolla-direct-offers.mjs');
   const indexerUrl='https://mailbox.testnet.flop.network';
   const requests=[];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     requests.push([new URL(url),opts]);
     return Response.json({data:[]});
   });
-  const api={genesisHash:{toU8a:()=>Buffer.alloc(32,1)},
-    rpc:{chain:{getFinalizedHead:()=> 'fixture',getHeader:()=>({number:12})}},
+  const chainGenesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
+  const api={genesisHash:{toU8a:()=>Buffer.from(chainGenesis.slice(2),'hex'),toHex:()=>chainGenesis},
+    rpc:{chain:{getFinalizedHead:()=> '0x'+'1'.repeat(64),getHeader:()=>({number:12})}},
     at:()=>({query:{},consts:{computeChannel:{maxSettlementTurns:1}}})};
   const result=await listDirectSessionOffers({api,indexerUrl,miner:encodeAddress(Buffer.alloc(32,2),42),
     modelHash:Buffer.alloc(32,3),precision:2,maxFlop:1n});
@@ -46,7 +48,17 @@ test('pinned SDK supports Testnet 1014058 and discovery does not request a lease
   assert.equal(opts.method??'GET','GET');
   assert.equal(url.origin,indexerUrl);
   assert.equal(url.pathname,'/api/session-offers');
-  assert.deepEqual([...url.searchParams.keys()].sort(),['limit','minExpiry','miner','model']);
+  assert.equal(url.searchParams.get('lease'),'1');
+  const query={api,indexerUrl,miner:encodeAddress(Buffer.alloc(32,2),42),
+    modelHash:Buffer.alloc(32,3),precision:2,maxFlop:1n};
+  assert.deepEqual((await listUnleasedOffers(query)).offers,[]);
+  assert.equal(requests.length,2);
+  const [readOnly,readOptions]=requests[1];
+  assert.deepEqual([...readOnly.searchParams.keys()].sort(),['limit','minExpiry','miner','model']);
+  assert.equal(readOptions.redirect,'error');
+  assert.equal(readOptions.credentials,'omit');
+  await assert.rejects(listUnleasedOffers(query,async()=>Response.json({data:[]},
+    {headers:{'x-flop-offer-lease':'leased'}})));
 });
 const {offerOpenCall}=await sdk('chain');
 const {decodeAddress,encodeAddress,base58Decode}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));

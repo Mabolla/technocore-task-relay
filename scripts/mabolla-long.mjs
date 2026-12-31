@@ -1,4 +1,4 @@
-// SDK 0.19.0. No CLI, wallet access, automatic fallback or remote inputs.
+// SDK 0.20.0. No CLI, wallet access, automatic fallback or remote inputs.
 // Only an admitted, pinned runtime and an existing durable journal may be injected.
 // The journal must persist verified turns before ACK, not export raw SDK state.
 import {isDeepStrictEqual} from 'node:util';
@@ -9,6 +9,8 @@ import {allowsProof,pinnedIdentity} from './mabolla-registry.mjs';
 import {guardedSessionSigner} from './mabolla-signer.mjs';
 import {checkPinnedProof} from './mabolla-proof.mjs';
 import {auditFinalizedChannel} from './mabolla-close.mjs';
+import {listUnleasedOffers} from './mabolla-direct-offers.mjs';
+import {auditAgentVoucher} from './mabolla-voucher.mjs';
 
 const wallet='5CPgb5pfqurJbZZT6ts99wCc3Npdjtfxs4VMxNnstLap1omn';
 const genesis='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
@@ -90,10 +92,9 @@ export function matchRenewedOffer(page,selected){
 }
 
 async function renewTerms(api,row,identity){
-  const {listDirectSessionOffers}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/index.js');
-  const {hasPendingCalibrationRecovery}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/capacity-reservation.js');
+  const {hasPendingCalibrationRecovery}=await import('../.sdk020/node_modules/@flop-labs/sdk/dist/compute-channel/capacity-reservation.js');
   const {miner,minEscrow}=row.offer;
-  const [page,entries]=await Promise.all([listDirectSessionOffers({api,indexerUrl:mailbox,miner,
+  const [page,entries]=await Promise.all([listUnleasedOffers({api,indexerUrl:mailbox,miner,
     modelHash:Buffer.from(model.slice(2),'hex'),precision:2,maxFlop:minEscrow}),readCatalog()]);
   matchRenewedOffer(page,row);
   const view=await api.at(page.finalizedHash),cal=view.query.hwCalibration;
@@ -165,9 +166,9 @@ export async function runAdmittedSession(plan,deps){
     escrow+fees<=approvedTotal && plan.offer.min_escrow===escrow &&
     plan.offer.nonce===o.nonce && plan.offer.miner===miner &&
     hex(deps.channelIdV1(api.genesisHash.toU8a(),deps.decodeAddress(wallet),deps.decodeAddress(miner),o.nonce))===channel);
-  const {FlopChainSubmitter,SPEND_ERA_PERIOD}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/flop-submitter.js');
-  const {LongSession}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/long-session.js');
-  const {toExtrinsicSessionOffer}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/offers.js');
+  const {FlopChainSubmitter,SPEND_ERA_PERIOD}=await import('../.sdk020/node_modules/@flop-labs/sdk/dist/compute-channel/flop-submitter.js');
+  const {LongSession}=await import('../.sdk020/node_modules/@flop-labs/sdk/dist/compute-channel/long-session.js');
+  const {toExtrinsicSessionOffer}=await import('../.sdk020/node_modules/@flop-labs/sdk/dist/compute-channel/offers.js');
   requireOk(SPEND_ERA_PERIOD===64n &&
     isDeepStrictEqual(structuredClone(plan.offer),structuredClone(toExtrinsicSessionOffer(o))));
   const ad=structuredClone(deps.ad);
@@ -208,7 +209,7 @@ export async function runAdmittedSession(plan,deps){
     await guard.beforeOpen(name,args);
   },
     submitter:journalBoundOpening(new FlopChainSubmitter(api,guard.signer,true),journal,channel,escrow,guard.persistOpening)});
-  const {createLongSessionRuntime}=await import('../.sdk019/node_modules/@flop-labs/sdk/dist/compute-channel/long-session-chain.js');
+  const {createLongSessionRuntime}=await import('../.sdk020/node_modules/@flop-labs/sdk/dist/compute-channel/long-session-chain.js');
   const liveRuntime=await createLongSessionRuntime({api,endpoint:origin,miner,
     expectedOfferEnclaveKey:o.enclaveKey,turnTimeoutSeconds:120,
     fetchImpl:pinnedMinerFetch(origin,proof.ip,o.enclaveKey)});
@@ -249,5 +250,9 @@ export async function runAdmittedSession(plan,deps){
   }
   requireOk(turns>0 && purchase.sent());
   const settlement=await auditFinalizedChannel(api,{channel,miner,escrow,fees,approvedTotal,gn});
-  return {turns,settlement,voucherVerified:false};
+  // A finalized payment does not itself prove that the Agent voucher minted.
+  let voucher;
+  try{voucher=await auditAgentVoucher(api,settlement);}
+  catch{voucher={verified:false,reason:'VOUCHER_RECONCILIATION_REQUIRED'};}
+  return {turns,settlement,voucherVerified:voucher.verified,voucher};
 }

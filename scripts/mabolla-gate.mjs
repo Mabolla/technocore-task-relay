@@ -1,4 +1,4 @@
-// SDK 0.19.0 beforeOpen gate. Not a signer or a substitute for a durable
+// SDK 0.20.0 beforeOpen gate. Not a signer or a substitute for a durable
 // cross-run lock, verified ad, pinned transport, finalized chain and settlement checks.
 import {isDeepStrictEqual} from 'node:util';
 import assert from 'node:assert/strict';

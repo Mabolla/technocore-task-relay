@@ -1,5 +1,5 @@
 // Run from repository root: node scripts/mabolla-readiness.mjs [--test]
-// Requires reviewed @flop-labs/sdk@0.19.0 in .sdk019 (npm --ignore-scripts).
+// Requires reviewed @flop-labs/sdk@0.20.0 in .sdk020 (npm --ignore-scripts).
 // No signer, transactions, miner probes or automatic fallback.
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -22,10 +22,10 @@ if(process.argv.includes('--test')){
     [cap,0n,1n,1n,undefined],[cap,0n,1n,-1n,1n]]) assert(!withinBudget(...args));
   console.log('8 budget checks passed');
 }else{
-  const root=new URL('file://'+process.cwd()+'/.sdk019/');
+  const root=new URL('file://'+process.cwd()+'/.sdk020/');
   const pkg=JSON.parse(readFileSync(new URL('package-lock.json',root))).packages['node_modules/@flop-labs/sdk'];
-  assert.equal(pkg.version,'0.19.0');
-  assert.equal(pkg.integrity,'sha512-n88TPcZDymlGVDYJj91eyDwV2EOb2Wj9/Y7dBw7kw0qckR7we+yOlByh83PijCl7dpuIcjAC+j5OidCUhco4rA==');
+  assert.equal(pkg.version,'0.20.0');
+  assert.equal(pkg.integrity,'sha512-pJSD5m9D4hPeAVR12CHDNyyisnu2+JhMUJ1TcnDp6kksyFLMnzrUJfJ+oII3P0/N9Go9gqwmDcpvVY7+8PgJsw==');
   const {connectFlopApi,SUPPORTED_SPEC_VERSIONS}=await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root));
   const {base58Decode,encodeAddress}=await import(new URL('node_modules/@polkadot/util-crypto/index.js',root));
   const key=base58Decode(did.slice(9));
@@ -57,6 +57,7 @@ if(process.argv.includes('--test')){
     pinnedEntry(catalog);
     const candidates=[{...target,precision:'BF16',measuredRoot:target.hash}];
     const {inspect}=await import('./mabolla-offers.mjs');
-    console.log(JSON.stringify(await inspect(api,candidates,cap,await import(new URL('node_modules/@flop-labs/sdk/dist/index.js',root)))));
+    const {listUnleasedOffers}=await import('./mabolla-direct-offers.mjs');
+    console.log(JSON.stringify(await inspect(api,candidates,cap,{listDirectSessionOffers:listUnleasedOffers})));
   }finally{await api.disconnect()}
 }

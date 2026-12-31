@@ -1,4 +1,4 @@
-// Limit SDK 0.19.0 recovery paths to read-only reconciliation. No signer here.
+// Limit SDK 0.20.0 recovery paths to read-only reconciliation. No signer here.
 export function cooperativeRuntime(runtime){
   let opened=false,closed=false;
   const stop=()=>{throw Error('Stop writes and reconcile the original channel');};

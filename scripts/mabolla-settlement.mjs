@@ -1,4 +1,4 @@
-// Adapter for SDK 0.19.0. Only the SDK's verified-turn callback may supply
+// Adapter for SDK 0.20.0. Only the SDK's verified-turn callback may supply
 // evidence. This module does not verify signatures or authorize an opening.
 import assert from 'node:assert/strict';
 import {cooperativeRuntime} from './mabolla-cooperative.mjs';
@@ -15,7 +15,7 @@ const model='0x2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55'
 const policy='0xe991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9';
 
 // Only for an admitted, pinned runtime. No key, SDK invocation or authorization here.
-// SDK 0.19.0 passes maxFlop as the exact escrow, NOT as a total spending cap.
+// SDK 0.20.0 passes maxFlop as the exact escrow, NOT as a total spending cap.
 export function prepareOneTurn(runtime,plan,selected,reserve){
   const entry=plan.catalogEntry, f=entry?.['x-flop'];
   assert(entry?.id==='qwen/qwen3-8b' && checkSampling(entry) &&

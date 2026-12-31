@@ -1,4 +1,4 @@
-// SDK 0.19.0 miner-side fetch adapter: exact HTTPS origin, public IPv4 and enclave route.
+// SDK 0.20.0 miner-side fetch adapter: exact HTTPS origin, public IPv4 and enclave route.
 // No cookies, bearer, redirect, discovery, new offer or arbitrary requests.
 import https from 'node:https';
 import assert from 'node:assert/strict';

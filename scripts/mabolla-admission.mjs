@@ -6,7 +6,8 @@ import {readFileSync} from 'node:fs';
 import {bindEndpoint} from './mabolla-endpoint.mjs';
 import {maxEscrow} from './mabolla-long.mjs';
 import {checkCandidate} from './mabolla-offers.mjs';
-const root=new URL('../.sdk019/',import.meta.url);
+import {listUnleasedOffers} from './mabolla-direct-offers.mjs';
+const root=new URL('../.sdk020/',import.meta.url);
 const genesis='918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const hash='2dc476dabd39fb86d216e04f3c50313a22fa9e5bfa65f8e236557c30ddfaba55';
 const indexerUrl='https://mailbox.testnet.flop.network';
@@ -15,7 +16,7 @@ function requireOk(ok,code){if(!ok)throw new Error(code);}
 async function main(){
   const lock=JSON.parse(readFileSync(new URL('package-lock.json',root)));
   const pkg=lock.packages['node_modules/@flop-labs/sdk'];
-  requireOk(pkg.version==='0.19.0' && pkg.integrity==='sha512-n88TPcZDymlGVDYJj91eyDwV2EOb2Wj9/Y7dBw7kw0qckR7we+yOlByh83PijCl7dpuIcjAC+j5OidCUhco4rA==','PIN');
+  requireOk(pkg.version==='0.20.0' && pkg.integrity==='sha512-pJSD5m9D4hPeAVR12CHDNyyisnu2+JhMUJ1TcnDp6kksyFLMnzrUJfJ+oII3P0/N9Go9gqwmDcpvVY7+8PgJsw==','PIN');
   const sdkFile=file=>import(new URL('node_modules/@flop-labs/sdk/dist/'+file+'.js',root));
   const sdk=await sdkFile('index');
   const admission=await sdkFile('miner-admission');
@@ -37,7 +38,7 @@ async function main(){
     const prices=pinnedEntry(await readCatalog())['x-flop'].price_sources;
     const limit=cap-1n<maxEscrow?cap-1n:maxEscrow;
     const {stats,selected}=await discover({admission,encodeAddress,prices,allowsProof,wallet,
-      model:hash,maxEscrow:limit,lookup:miner=>sdk.listDirectSessionOffers({api,indexerUrl,miner,
+      model:hash,maxEscrow:limit,lookup:miner=>listUnleasedOffers({api,indexerUrl,miner,
         modelHash:Buffer.from(hash,'hex'),precision:2,maxFlop:limit})});
     console.log(JSON.stringify({discovery:stats,executionAllowed:false}));
     requireOk(selected,'NO_APPROVED_MATCH');

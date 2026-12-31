@@ -10,8 +10,8 @@ export function filterRows(rows,cap){
 }
 export async function inspect(api,candidates,cap,sdk){
   if(!candidates.some(c=>c.hash===model&&c.precision==='BF16'&&c.policy==='0xe991156ea50360c72a72245ce48f13dda2b4fb5a3abf146872abe93b2c0587a9'&&c.measuredRoot===model))throw Error('Registry mismatch');
-  const resp=await fetch(origin+'/api/session-offers?model='+model+'&limit=100',{redirect:'error',signal:AbortSignal.timeout(12000)});
-  if(!resp.ok)throw Error('Mailbox unavailable');
+  const resp=await fetch(origin+'/api/session-offers?model='+model+'&limit=100',{redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if(!resp.ok||resp.redirected||resp.headers.has('x-flop-offer-lease'))throw Error('Mailbox unavailable or leased');
   let size=0,parts=[];
   for await(const chunk of resp.body){
     if((size+=chunk.length)>1048576)throw Error('Oversize page');
